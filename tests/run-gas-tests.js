@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/**
+ * GAS純粋ロジック単体テストスイート (Node.js)
+ * PromptBuilder.gs のホワイトリスト照合、PHI検知、XMLプロンプト生成を検証する
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+// GAS環境のUtilities.formatDateダミー実装
+global.Utilities = {
+  formatDate: function(date, tz, fmt) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    if (fmt === 'yyyyMMdd') return `${y}${m}${d}`;
+    return `${y}-${m}-${d}`;
+  }
+};
+
+const promptBuilderPath = path.resolve(__dirname, '../src/PromptBuilder.gs');
+const promptBuilder = require(promptBuilderPath);
+
+console.log('\x1b[36m=== 1. ホワイトリスト判定テスト ===\x1b[0m');
+const mockWhitelist = [
+  { email: 'doctor1@hospital-a.jp', doctorName: '山田 太郎', facility: '県立総合病院', enabled: true },
+  { email: 'doctor2@clinic-b.jp', doctorName: '佐藤 花子', facility: '佐藤クリニック', enabled: 'TRUE' },
+  { email: 'inactive@test.jp', doctorName: '無効 医師', facility: '休止病院', enabled: false },
+  { email: 'inactive2@test.jp', doctorName: '無効 医師2', facility: '休止病院2', enabled: 'FALSE' }
+];
+
+// テスト1-1: 正常許可
+const res1 = promptBuilder.isWhitelistedUser_('doctor1@hospital-a.jp', mockWhitelist);
+assert(res1 !== null, 'doctor1 は許可されるべき');
+assert.strictEqual(res1.doctorName, '山田 太郎');
+console.log('  ✔ 登録メールアドレスの一致確認: PASS');
+
+// テスト1-2: 大文字混じり・前後に空白
+const res2 = promptBuilder.isWhitelistedUser_('  Doctor2@Clinic-B.JP  ', mockWhitelist);
+assert(res2 !== null, '大文字・空白付きでも正規化されて許可されるべき');
+assert.strictEqual(res2.facility, '佐藤クリニック');
+console.log('  ✔ メールアドレスの大文字・空白正規化: PASS');
+
+// テスト1-3: 未登録アドレス
+const res3 = promptBuilder.isWhitelistedUser_('unknown@random.com', mockWhitelist);
+assert.strictEqual(res3, null, '未登録アドレスは拒否されるべき');
+console.log('  ✔ 未登録メールアドレスの拒否: PASS');
+
+// テスト1-4: 無効化アドレス (enabled: false / 'FALSE')
+const res4 = promptBuilder.isWhitelistedUser_('inactive@test.jp', mockWhitelist);
+const res5 = promptBuilder.isWhitelistedUser_('inactive2@test.jp', mockWhitelist);
+assert.strictEqual(res4, null, 'enabled: false は拒否されるべき');
+assert.strictEqual(res5, null, 'enabled: FALSE は拒否されるべき');
+console.log('  ✔ 無効化アカウント（enabled=false）の拒否: PASS');
+
+console.log('\n\x1b[36m=== 2. PHI（個人健康情報）フィルタ検査テスト ===\x1b[0m');
+
+// テスト2-1: 正常な術式・臨床指示（PHIなし）
+const cleanText = [
+  '好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS)',
+  '術後1ヶ月間は強く鼻をかまないこと',
+  '洗髪は術後翌日から可能、抜糸は不要'
+];
+const phiClean = promptBuilder.detectPotentialPhi_(cleanText);
+assert.strictEqual(phiClean.length, 0, 'PHIが含まれない場合は違反0件');
+console.log('  ✔ 正常な臨床テキストの通過: PASS');
+
+// テスト2-2: 具体的な手術日・生年月日パターンの検知
+const phiDateText = ['手術日: 2026年11月5日にお願いします'];
+const phiDateViolations = promptBuilder.detectPotentialPhi_(phiDateText);
+assert(phiDateViolations.length > 0, '日付パターンが検知されるべき');
+console.log('  ✔ 具体的手術日パターンの検知・遮断: PASS');
+
+// テスト2-3: 患者敬称パターンの検知
+const phiNameText = ['田中花子様の手術説明書です'];
+const phiNameViolations = promptBuilder.detectPotentialPhi_(phiNameText);
+assert(phiNameViolations.length > 0, '患者敬称が検知されるべき');
+console.log('  ✔ 患者氏名・敬称パターンの検知・遮断: PASS');
+
+// テスト2-4: カルテIDパターンの検知
+const phiIdText = ['カルテ番号: 12345678 の患者'];
+const phiIdViolations = promptBuilder.detectPotentialPhi_(phiIdText);
+assert(phiIdViolations.length > 0, 'カルテ番号が検知されるべき');
+console.log('  ✔ カルテ番号パターンの検知・遮断: PASS');
+
+// テスト2-5: 電話番号パターンの検知
+const phiPhoneText = ['連絡先: 090-1234-5678'];
+const phiPhoneViolations = promptBuilder.detectPotentialPhi_(phiPhoneText);
+assert(phiPhoneViolations.length > 0, '電話番号が検知されるべき');
+console.log('  ✔ 電話番号パターンの検知・遮断: PASS');
+
+console.log('\n\x1b[36m=== 3. XML構造化プロンプト生成テスト ===\x1b[0m');
+const sampleRequest = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, '../config/sample_request.json'), 'utf8')
+);
+
+const xmlPrompt = promptBuilder.buildXmlPrompt_(sampleRequest);
+
+// 必須タグの存在確認
+assert(xmlPrompt.includes('<prompt_architecture>'), '<prompt_architecture> が存在する');
+assert(xmlPrompt.includes('<role>'), '<role> が存在する');
+assert(xmlPrompt.includes('<clinical_context>'), '<clinical_context> が存在する');
+assert(xmlPrompt.includes('<facility_protocol>'), '<facility_protocol> が存在する');
+assert(xmlPrompt.includes('<safety_and_anatomical_risks>'), '<safety_and_anatomical_risks> が存在する');
+assert(xmlPrompt.includes('<constraints>'), '<constraints> が存在する');
+assert(xmlPrompt.includes('<output_format>'), '<output_format> が存在する');
+
+// 臨床規約項目の含有確認
+assert(xmlPrompt.includes('主観的安心表現の厳格排除'), '安心表現の禁止規約が含まれている');
+assert(xmlPrompt.includes('解剖学的局在・希少性の考慮'), '解剖学的局在の特異性規約が含まれている');
+assert(xmlPrompt.includes('**手術日**：＿＿＿＿＿＿＿＿＿＿＿＿'), '1ページ目手書き記入欄の規約が含まれている');
+assert(xmlPrompt.includes('同意書署名欄の分離'), '署名欄分離の規約が含まれている');
+
+// 入力データの反映確認
+assert(xmlPrompt.includes('県立総合病院 耳鼻咽喉科'), '施設名が反映されている');
+assert(xmlPrompt.includes('好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS)'), '術式名が反映されている');
+assert(xmlPrompt.includes('ハナクリーン'), 'カスタム補足指示が反映されている');
+
+console.log('  ✔ XML構造化プロンプトの整合性・必須タグ・規約展開: PASS');
+
+console.log('\n\x1b[32m=== すべてのGAS純粋ロジック単体テストに合格しました！ ===\x1b[0m');

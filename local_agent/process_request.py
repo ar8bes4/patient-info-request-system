@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+他施設展開 手術説明書 ローカルエージェント連携パイプライン
+リクエストJSONからMarkdown草案を生成・検証し、Patient-informationの組版エンジンでWord(.docx)を出力する。
+"""
+
+from __future__ import annotations
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+WORKSPACE_ROOT = BASE_DIR.parents[1]
+PATIENT_INFO_DIR = WORKSPACE_ROOT / "10_Medical" / "Patient-information"
+PATIENT_INFO_SRC = PATIENT_INFO_DIR / "src"
+CONVERT_SCRIPT = PATIENT_INFO_DIR / "convert_to_office.py"
+
+# 禁止表現（主観的安心表現・過度な保証）
+FALSE_REASSURANCE_PATTERNS = [
+    re.compile(r"安心(?:して|な|感)", re.I),
+    re.compile(r"心配(?:ありません|いりません|無用)", re.I),
+    re.compile(r"100%安全", re.I),
+    re.compile(r"危険性(?:ゼロ|は全くありません)", re.I),
+    re.compile(r"絶対に治る", re.I),
+]
+
+# 署名欄パターン（説明書マスターには署名欄を含めない規約）
+SIGNATURE_PATTERNS = [
+    re.compile(r"説明医師署名", re.I),
+    re.compile(r"患者(?:・家族)?同意署名", re.I),
+    re.compile(r"上記説明を理解し、同意します", re.I),
+]
+
+
+def load_request(json_path: Path) -> dict:
+    with open(json_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def find_matching_source(procedure_name: str) -> Path | None:
+    """既存の14術式原本から類似するものを検索"""
+    if not PATIENT_INFO_SRC.is_dir():
+        return None
+    for md_file in PATIENT_INFO_SRC.glob("*.md"):
+        stem = md_file.stem
+        # キーワード照合（副鼻腔炎、真珠腫、扁桃、鼓膜、脂肪腫など）
+        keywords = ["副鼻腔", "ESS", "真珠腫", "鼓室形成", "扁桃", "アデノイド", "鼓膜", "リティンパ", "脂肪腫", "人工内耳", "声門", "下咽頭", "上咽頭", "中咽頭"]
+        for kw in keywords:
+            if kw in procedure_name and kw in stem:
+                return md_file
+    return None
+
+
+def generate_draft_markdown(request_data: dict, output_path: Path) -> Path:
+    """リクエストJSONから初期ドラフトMarkdownを作成"""
+    req_id = request_data.get("requestId", "REQ-UNKNOWN")
+    facility = request_data.get("facility", "依頼施設")
+    doctor_name = request_data.get("doctorName", "担当医")
+    procedure = request_data.get("procedureName", "手術・処置")
+    anesthesia = request_data.get("anesthesia", "全身麻酔")
+    stay = request_data.get("stayDuration", "主治医と相談")
+    wound = request_data.get("woundCare", "当院プロトコルに準拠")
+    bathing = request_data.get("bathingRule", "主治医指示に準拠")
+    precautions = request_data.get("postopPrecautions", "特記事項なし")
+    complications = request_data.get("complications", "出血、創部感染など")
+    notes = request_data.get("customNotes", "")
+
+    # 類似原本があるか確認
+    similar_src = find_matching_source(procedure)
+    source_ref = f"依頼施設プロトコル（{facility}）"
+    if similar_src:
+        source_ref += f" ＋ 院内既存原本({similar_src.name})を参考"
+
+    content = f"""---
+title: "{procedure} のご説明"
+version: "0.1.0"
+status: "draft"
+reviewed_by: "未確認"
+review_date: ""
+evidence_source: "{source_ref}"
+change_reason: "他施設リクエスト({req_id} / {facility} {doctor_name}先生)に基づくドラフト作成"
+updated: "2026-10-17"
+---
+
+# 🏥 {procedure} のご説明
+
+**手術日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**術側**：＿＿＿＿＿＿＿＿＿＿＿＿
+
+> [!IMPORTANT]
+> **【要医師確認ドラフト（{facility} 提供版）】**
+> 本説明書はAI支援により起草された試作版です。貴院のクリニカルパスおよび担当医による最終確認（Human Check）を経てから患者様へご説明・ご交付ください。
+
+この説明書は、{procedure} を受けられる患者さんとご家族に対し、手術の目的、内容、予定される経過、および合併症について分かりやすくご説明するためのものです。
+
+---
+
+## 1. 疾患と手術の目的について
+* **病態と手術の必要性**: 病変を適切に処置し、症状の改善および進行・再発の予防を目指します。
+* **期待される効果**: 呼吸や通気の改善、病変の切除など、患者さんのQOL（生活の質）向上を図ります。
+
+---
+
+## 2. 手術および入院の予定（{facility} プロトコル）
+* **麻酔方式**: {anesthesia} で行います。
+* **標準的な入院期間**: {stay} を予定しています。
+* **創部および縫合の仕様**: {wound}
+* **洗髪・シャワー・入浴の目安**: {bathing}
+
+---
+
+## 3. 手術に伴う主な合併症とリスクについて
+細心の注意を払って手術を行いますが、解剖学的な位置関係により以下のような合併症が稀に起こる可能性があります。
+
+* **重点リスク**: {complications}
+* **一般的な偶発症**: 創部出血（血腫）、局所感染、麻酔に伴うアレルギーや気道刺激など。
+
+---
+
+## 4. 術後の日常生活での注意点と緊急連絡先
+* **特に守っていただくこと**: {precautions}
+{f'* **当院からの補足事項**: {notes}' if notes else ''}
+
+> [!WARNING]
+> **すぐに病院へ連絡すべき症状（Red Flags）**
+> 術後に「止まらない多量の出血」「激しい痛み」「38℃以上の高熱」「呼吸苦」などの異常を認めた場合は、我慢せず直ちに当院までご連絡ください。
+> **連絡先電話番号**: ＿＿＿＿＿＿＿＿＿＿＿＿（代表）
+"""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(content, encoding="utf-8")
+    return output_path
+
+
+def validate_markdown_strict(md_path: Path) -> list[str]:
+    """厳格な患者説明書バリデーション"""
+    if not md_path.is_file():
+        return [f"ファイルが存在しません: {md_path}"]
+
+    content = md_path.read_text(encoding="utf-8")
+    errors = []
+
+    # 1. フロントマター検査
+    if not content.startswith("---"):
+        errors.append("YAMLフロントマターが存在しません。")
+    
+    # 2. 禁止表現（主観的安心表現）検査
+    for pattern in FALSE_REASSURANCE_PATTERNS:
+        matches = pattern.findall(content)
+        if matches:
+            errors.append(f"禁止された主観的安心表現が検出されました: {matches}")
+
+    # 3. 署名欄混入検査
+    for pattern in SIGNATURE_PATTERNS:
+        matches = pattern.findall(content)
+        if matches:
+            errors.append(f"説明書マスターに署名欄が含まれています（署名欄は院内同意書で一元管理するため削除してください）: {matches}")
+
+    # 4. 手書きメタデータ欄の存在確認
+    if "**手術日**：" not in content:
+        errors.append("1ページ目冒頭の必須手書き記入欄（**手術日**：...）が見当たりません。")
+
+    # 5. 医療安全受診目安の存在確認
+    if not re.search(r"(?:連絡|受診|救急|直ちに|異常)", content):
+        errors.append("術後の緊急連絡先・受診目安（Red Flags）の記載が見当たりません。")
+
+    return errors
+
+
+def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path:
+    """Patient-information の convert_to_office.py を利用して Word(.docx) を生成"""
+    if not CONVERT_SCRIPT.is_file():
+        raise FileNotFoundError(f"convert_to_office.py が見つかりません: {CONVERT_SCRIPT}")
+
+    req_id = request_data.get("requestId", "REQ-UNKNOWN")
+    facility = request_data.get("facility", "病院").replace(" ", "_")
+    procedure = request_data.get("procedureName", "手術説明書").replace(" ", "_").replace("/", "_")
+    output_filename = f"{req_id}_{facility}_{procedure}.docx"
+    
+    # 作業用一時ディレクトリ
+    temp_dir = output_dir / "temp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    temp_md = temp_dir / md_path.name
+    shutil.copy2(md_path, temp_md)
+
+    # convert_to_office.py の実行 (Mac/Windows両対応)
+    # まず python-docx が現在のPython環境で利用可能か確認
+    check_cmd = [sys.executable, "-c", "import docx"]
+    check_res = subprocess.run(check_cmd, capture_output=True, text=True)
+    if check_res.returncode != 0:
+        raise RuntimeError(
+            "現在のPython環境に 'python-docx' がインストールされていません。\n"
+            "Word(.docx)の生成には 'pip install python-docx' が必要です。"
+        )
+
+    cmd = [sys.executable, str(CONVERT_SCRIPT), str(temp_md)]
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    
+    if result.returncode != 0:
+        raise RuntimeError(f"convert_to_office.py の実行に失敗しました:\n{result.stderr}\n{result.stdout}")
+
+    # 生成された docx を探す (Patient-information/docx/ 配下に出力される)
+    generated_docx = PATIENT_INFO_DIR / "docx" / f"{temp_md.stem}.docx"
+    final_docx = output_dir / output_filename
+
+    if not generated_docx.is_file():
+        # もし同名で出力されている場合
+        alt_docx = temp_md.with_suffix(".docx")
+        if alt_docx.is_file():
+            generated_docx = alt_docx
+        else:
+            raise FileNotFoundError(f"生成されたdocxが見つかりません: {generated_docx}")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(generated_docx, final_docx)
+    return final_docx
+
+
+def main():
+    parser = argparse.ArgumentParser(description="他施設向け手術説明書 ローカル生成パイプライン")
+    parser.add_argument("--prepare", type=Path, help="リクエストJSONから初期ドラフトMarkdownを生成")
+    parser.add_argument("--compile", type=Path, help="MarkdownからWord(.docx)を生成")
+    parser.add_argument("--request", type=Path, help="リクエストJSONファイルパス（--compile時に併用）")
+    parser.add_argument("--output-dir", type=Path, default=BASE_DIR / "output", help="出力ディレクトリ")
+    parser.add_argument("--self-test", action="store_true", help="パイプラインの自己診断テストを実行")
+
+    args = parser.parse_args()
+
+    if args.self_test:
+        sample_json = BASE_DIR / "config" / "sample_request.json"
+        if not sample_json.is_file():
+            print(f"ERROR: {sample_json} がありません。")
+            sys.exit(1)
+        req = load_request(sample_json)
+        test_draft = args.output_dir / "test_draft.md"
+        generate_draft_markdown(req, test_draft)
+        errs = validate_markdown_strict(test_draft)
+        if errs:
+            print(f"Validation FAILED: {errs}")
+            sys.exit(1)
+        docx_path = compile_to_docx(test_draft, req, args.output_dir)
+        print(f"SUCCESS: Self-test passed. Generated: {docx_path}")
+        sys.exit(0)
+
+    if args.prepare:
+        req = load_request(args.prepare)
+        req_id = req.get("requestId", "REQ-NEW")
+        draft_path = args.output_dir / f"{req_id}_draft.md"
+        generate_draft_markdown(req, draft_path)
+        print(f"ドラフトMarkdownを生成しました: {draft_path}")
+        return
+
+    if args.compile:
+        if not args.request:
+            print("ERROR: --compile には --request <request.json> が必要です。")
+            sys.exit(1)
+        req = load_request(args.request)
+        errs = validate_markdown_strict(args.compile)
+        if errs:
+            print(f"ERROR: バリデーションに失敗しました:")
+            for e in errs:
+                print(f"  - {e}")
+            sys.exit(1)
+        docx_path = compile_to_docx(args.compile, req, args.output_dir)
+        print(f"Word(.docx)の生成に成功しました: {docx_path}")
+        return
+
+    parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

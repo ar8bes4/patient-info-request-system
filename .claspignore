@@ -1,0 +1,5 @@
+# .clasp.json の rootDir は src。src 内でもGASに不要なファイルを拒否する。
+**/*
+!**/*.gs
+!**/*.html
+!appsscript.json

@@ -1,0 +1,187 @@
+/**
+ * 手術説明書リクエスト処理・純粋ロジックモジュール
+ * （GAS実行およびNode.js単体テスト双方から呼出可能）
+ */
+
+/**
+ * メールアドレスの正規化（小文字化・トリム）
+ */
+function normalizeEmail_(email) {
+  if (!email || typeof email !== 'string') return '';
+  return email.trim().toLowerCase();
+}
+
+/**
+ * ホワイトリスト判定
+ * @param {string} email - 判定対象メールアドレス
+ * @param {Array<Object>} whitelistRows - [{email, doctorName, facility, enabled}, ...]
+ * @returns {Object|null} 承認された医師情報、未承認・無効時は null
+ */
+function isWhitelistedUser_(email, whitelistRows) {
+  const target = normalizeEmail_(email);
+  if (!target) return null;
+
+  for (let i = 0; i < whitelistRows.length; i++) {
+    const row = whitelistRows[i];
+    const rowEmail = normalizeEmail_(row.email);
+    const isEnabled = (row.enabled === true || String(row.enabled).toUpperCase() === 'TRUE');
+    if (rowEmail === target && isEnabled) {
+      return {
+        email: rowEmail,
+        doctorName: row.doctorName || '先生',
+        facility: row.facility || '貴施設',
+        notes: row.notes || ''
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * 個人情報（PHI）混入の検知フィルタ
+ * @param {Array<string>|string} textFields - 検査対象のテキスト
+ * @returns {Array<string>} 検出されたPHI疑いメッセージ（空配列なら安全）
+ */
+function detectPotentialPhi_(textFields) {
+  const texts = Array.isArray(textFields) ? textFields : [textFields];
+  const combined = texts.filter(Boolean).join('\n');
+  const violations = [];
+
+  // 1. 具体的な年月日・日付パターン（例: 2026年11月5日, 令和8年, 2026/11/05）
+  const datePattern = /(?:(?:20\d{2}|令和\s*\d{1,2}|R\d{1,2})年\s*\d{1,2}月\s*\d{1,2}日|\b20\d{2}[-/]\d{1,2}[-/]\d{1,2}\b)/;
+  if (datePattern.test(combined)) {
+    violations.push('特定の日付・生年月日・手術予定日と推測される記載が検出されました。定型マスターには具体日を入力しないでください。');
+  }
+
+  // 2. 患者敬称パターン（例: 〇〇様, 〇〇さん, 〇〇患者）
+  const honorificPattern = /([一-龯ぁ-んァ-ヶ]{2,5})\s*(?:様|さん|殿|患者)/;
+  if (honorificPattern.test(combined)) {
+    violations.push('特定の個人名・患者氏名と推測される敬称付き記載が検出されました。');
+  }
+
+  // 3. カルテ番号・IDパターン（例: カルテNo: 1234567, ID: 9876543）
+  const idPattern = /(?:カルテ|ID|番号|患者番号|Pt)\s*[:：#№]?\s*\d{5,10}/i;
+  if (idPattern.test(combined)) {
+    violations.push('カルテ番号・患者識別子（ID）と推測される番号パターンが検出されました。');
+  }
+
+  // 4. 電話番号パターン（ハイフン付きまたは10〜11桁の連続数値）
+  const phonePattern = /(?:0\d{1,4}-\d{1,4}-\d{4}|\b0[789]0\d{8}\b)/;
+  if (phonePattern.test(combined)) {
+    violations.push('電話番号と推測される数列が検出されました。');
+  }
+
+  return violations;
+}
+
+/**
+ * MedicalPromptMaker-ENT & 臨床執筆規約を統合したXML構造化プロンプトの生成
+ * @param {Object} req - リクエストデータ
+ * @returns {string} XMLプロンプトテキスト
+ */
+function buildXmlPrompt_(req) {
+  const facility = req.facility || '貴院';
+  const category = req.category || '耳鼻咽喉科';
+  const procedure = req.procedureName || '手術・処置';
+  const audience = req.targetAudienceLabel || '成人向け（標準的）';
+  const volume = req.volumeLabel || '標準的（A4用紙2〜3枚・詳細）';
+  const anesthesia = req.anesthesia || '全身麻酔';
+  const stay = req.stayDuration || '主治医と相談';
+  const wound = req.woundCare || '当院標準プロトコルに準拠';
+  const bathing = req.bathingRule || '主治医・病棟指示に準拠';
+  const precautions = req.postopPrecautions || '特記事項なし';
+  const complications = req.complications || '一般的な手術合併症（出血、感染等）';
+  const customNotes = req.customNotes ? `\n        - 依頼施設特有の補足指示：${req.customNotes}` : '';
+
+  return `<prompt_architecture>
+    <role>
+        あなたは耳鼻咽喉科・頭頸部外科の熟練専門医であり、患者・家族へのインフォームド・コンセント（説明と同意）を円滑にする医療説明文書作成のプロフェッショナルです。
+        最新の臨床医学的知見に基づき、難しい医学用語を平易かつ誠実に解説し、患者さんが安心して自己決定できるように配慮します。
+    </role>
+
+    <clinical_context>
+        - 依頼施設：${facility}
+        - 領域カテゴリ：${category}
+        - 対象疾患・術式：${procedure}
+        - 対象読者層：${audience}
+        - 想定文書分量：${volume}${customNotes}
+    </clinical_context>
+
+    <facility_protocol>
+        - 予定される麻酔方式：${anesthesia}
+        - 入院期間の標準目安：${stay}
+        - 創部・縫合・パッキング仕様：${wound}
+        - 洗髪・シャワー・入浴・生活解禁目安：${bathing}
+        - 術後特に厳守すべき注意事項：${precautions}
+    </facility_protocol>
+
+    <safety_and_anatomical_risks>
+        - 重点説明すべき解剖学的特異性・合併症リスク：${complications}
+        - 緊急受診・夜間連絡の目安（Red Flags）：大量出血、強い呼吸苦、激しい頭痛・創部痛、高熱、視力・意識変化など「すぐに病院へ連絡すべき具体的徴候」を明瞭に提示すること。
+    </safety_and_anatomical_risks>
+
+    <constraints>
+# 患者説明文書 厳格執筆規約（Academic and Clinical Tone Policy）
+
+1. 主観的安心表現の厳格排除（Prohibition of False Reassurance）：
+   - 「安心して受けていただける」「心配ありません」「安全な手術です」「危険性ゼロ」「100%安全」といった過度な安心感を印象づけるフレーズは、偶発症発生時の過小説明リスク（医療安全・法医学的リスク）となるため固く禁じます。
+   - 低侵襲であっても不確実性や偶発症を伴う医療行為であることを前提に、客観的事実として淡々と記述してください。
+
+2. 解剖学的局在・希少性の考慮（Anatomical Site Specificity）：
+   - 疾患全体の一般的頻度と、当該局在における希少性や特殊性（例：後頸部深部の副神経損傷リスク、頭蓋底・内頸動脈近接リスクなど）を混同せず、「よくある病気」「一般的な手術」と安易に一括りにしないでください。
+
+3. 1ページ目冒頭の手書き記入欄の配置：
+   - 表題（# 見出し）の直下に、外来・病棟現場で医師がその場で確定記入できるよう、以下の下線付き1行横並び記入欄を配置してください。
+   **手術日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**術側**：＿＿＿＿＿＿＿＿＿＿＿＿
+
+4. 説明文書マスターと同意書署名欄の分離（署名欄の削除）：
+   - 院内共通の電子カルテ同意書様式との二重管理・重複を防止するため、文書末尾に「医師説明欄・患者同意署名欄」は作成しないでください。
+
+5. 専門用語の親切な言い換え：
+   - 医学用語を初めて使う箇所では、必ず直後に（ ）で平易な説明を添えてください。
+    </constraints>
+
+    <output_format>
+以下のYAMLフロントマターを先頭に必ず維持し、構造化されたMarkdown形式で出力してください。
+
+---
+title: "${procedure} のご説明"
+version: "0.1.0"
+status: "draft"
+reviewed_by: "未確認"
+review_date: ""
+evidence_source: "依頼施設プロトコル（${facility}）"
+change_reason: "他施設リクエストに基づく新規起草（ドラフト）"
+updated: "2026-10-17"
+---
+
+# 🏥 ${procedure} のご説明
+**手術日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**術側**：＿＿＿＿＿＿＿＿＿＿＿＿
+
+> [!IMPORTANT]
+> **【要医師確認ドラフト（${facility} 提供版）】**
+> 本説明書はAIエージェント支援により起草された試作版です。臨床使用前に必ず貴院の運用基準および担当医による最終確認（Human Check）を行ってください。
+    </output_format>
+</prompt_architecture>`;
+}
+
+/**
+ * ユニークな受付IDを生成（例: REQ-20261017-A1B2）
+ */
+function generateRequestId_() {
+  const now = new Date();
+  const dateStr = Utilities.formatDate(now, 'Asia/Tokyo', 'yyyyMMdd');
+  const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `REQ-${dateStr}-${randomSuffix}`;
+}
+
+// Node.js テスト環境向けエクスポート
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    normalizeEmail_,
+    isWhitelistedUser_,
+    detectPotentialPhi_,
+    buildXmlPrompt_,
+    generateRequestId_
+  };
+}

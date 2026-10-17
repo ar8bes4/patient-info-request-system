@@ -1,0 +1,21 @@
+{
+  "requestId": "REQ-20261017-E001",
+  "requestedAt": "2026-10-17T19:00:00+09:00",
+  "doctorEmail": "doctor.sample1@hospital-a.jp",
+  "doctorName": "山田 太郎",
+  "facility": "県立総合病院 耳鼻咽喉科",
+  "category": "鼻・副鼻腔",
+  "procedureName": "好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS)",
+  "targetAudience": "adult",
+  "targetAudienceLabel": "成人向け（標準的）",
+  "volume": "standard",
+  "volumeLabel": "標準的（A4用紙2〜3枚・詳細）",
+  "anesthesia": "全身麻酔",
+  "stayDuration": "3泊4日（手術前日入院、術後2日目退院）",
+  "woundCare": "体内で自然に吸収される止血用ハイドロゲル綿を留置（抜去不要）、鼻腔外側の創部はなし",
+  "bathingRule": "術翌日から首から下のシャワー可。入浴・洗髪は退院後から可能",
+  "postopPrecautions": "術後1ヶ月間は絶対に強く鼻をかまないこと（眼窩気腫防止）。鼻出血時は座って安静にし小鼻を圧迫",
+  "complications": "術後出血、目の周囲の腫れ・内出血（眼窩壁損傷・複視）、髄液漏（頭蓋底損傷）、術後癒着・再発",
+  "customNotes": "当院では術後早期から生理食塩水による鼻洗浄（ハナクリーン）の指導を徹底しています。",
+  "phiConsent": true
+}

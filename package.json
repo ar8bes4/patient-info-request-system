@@ -1,0 +1,26 @@
+{
+  "name": "patient-info-request-system",
+  "version": "1.0.0",
+  "description": "他施設展開向け 手術説明書作成リクエスト受付・ホワイトリスト認証・デュアルトラック提供（XMLプロンプト即時返却＆組版Word後送）システム",
+  "main": "src/SetupAndHandler.gs",
+  "scripts": {
+    "test": "node tests/run-gas-tests.js && python3 tests/test_local_pipeline.py",
+    "test:gas": "node tests/run-gas-tests.js",
+    "test:local": "python3 tests/test_local_pipeline.py",
+    "clasp:status": "clasp status",
+    "clasp:push": "clasp push -f"
+  },
+  "keywords": [
+    "gas",
+    "clasp",
+    "patient-information",
+    "medical-writer",
+    "gemini"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}

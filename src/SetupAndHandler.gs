@@ -1,0 +1,572 @@
+/**
+ * システムセットアップ、トリガーハンドラー、および配信管理
+ */
+
+/**
+ * スプレッドシート起動時のカスタムメニュー追加
+ */
+function onOpen() {
+  const ui = SpreadsheetApp.getUi();
+  ui.createMenu('📄 説明書システム管理')
+    .addItem('1. 保管フォルダからWordファイルを紐付けてGmail下書き作成', 'createDeliveryDraftsForReadyRows')
+    .addItem('2. 選択行のステータスを「送付完了」に更新', 'markSelectedRowsCompleted')
+    .addSeparator()
+    .addItem('3. システム接続・フォルダ確認', 'checkSystemStatus')
+    .addToUi();
+}
+
+/**
+ * フォーム・スプレッドシート・Driveフォルダ・トリガーを一括自動生成するセットアップ関数
+ */
+function setupRequestSystem() {
+  Logger.log('=== 手術説明書リクエスト受付システム セットアップ開始 ===');
+
+  // 1. Googleフォームの新規作成
+  const form = FormApp.create(APP_CONFIG.FORM_TITLE);
+  form.setDescription(
+    '本フォームは、耳鼻咽喉科・頭頸部外科の手術・処置説明文書（患者・ご家族向けインフォームド・コンセント支援資料）の作成依頼フォームです。\n\n' +
+    '【利用対象】事前に登録された共同研究・パイロット協力医師限定（Googleログイン必須）\n' +
+    '【提供形態（デュアルトラック）】\n' +
+    '　① 即時返却：送信後、精緻なXML構造化プロンプトを自動返信（ご自身のAIで即座に試行可能）\n' +
+    '　② 後日返送：当方の検証スクリプト・A4印刷自動組版パイプラインを通したWord（.docx）ファイルを後送\n\n' +
+    '⚠️【医療安全・重要注意事項】\n' +
+    '特定の患者氏名、カルテ番号、生年月日、具体的な手術予定日などの個人健康情報（PHI）は絶対に入力しないでください。本システムは施設標準の定型説明文書（レディメイド資料）の作成専用です。'
+  );
+  
+  // Googleアカウントによるログインおよび認証済みメールアドレス収集を強制
+  form.setCollectEmail(true);
+  form.setShowLinkToRespondAgain(false);
+
+  // 設問1: ご所属施設名
+  form.addTextItem()
+    .setTitle('ご所属施設・診療科名')
+    .setHelpText('例：県立総合病院 耳鼻咽喉科、〇〇クリニック')
+    .setRequired(true);
+
+  // 設問2: ご氏名
+  form.addTextItem()
+    .setTitle('ご依頼医師 氏名')
+    .setHelpText('例：浜松 太郎（漢字フルネーム）')
+    .setRequired(true);
+
+  // 設問3: 領域カテゴリ
+  const catItem = form.addListItem();
+  catItem.setTitle('対象領域カテゴリ')
+    .setChoiceValues(APP_CONFIG.CATEGORIES.map(c => c.name))
+    .setRequired(true);
+
+  // 設問4: 対象術式・疾患名（主要術式選択または自由記述）
+  const allProcedures = [];
+  APP_CONFIG.CATEGORIES.forEach(cat => {
+    cat.procedures.forEach(p => {
+      if (allProcedures.indexOf(p) === -1) allProcedures.push(p);
+    });
+  });
+  const procItem = form.addListItem();
+  procItem.setTitle('対象術式・処置・疾患名')
+    .setHelpText('リストから選択してください。「その他」の場合は次の自由記述欄に入力してください。')
+    .setChoiceValues(allProcedures)
+    .setRequired(true);
+
+  // 設問5: 自由記述術式名（その他の場合）
+  form.addTextItem()
+    .setTitle('【上記でその他を選択した場合】具体的な術式・疾患名')
+    .setHelpText('例：耳下腺腫瘍摘出術（浅葉切除）、甲状腺片葉切除術 など')
+    .setRequired(false);
+
+  // 設問6: 対象読者層
+  const audItem = form.addMultipleChoiceItem();
+  audItem.setTitle('対象読者層（想定する説明レベル）')
+    .setChoiceValues(APP_CONFIG.AUDIENCES.map(a => a.label))
+    .setRequired(true);
+
+  // 設問7: 想定文書分量
+  const volItem = form.addMultipleChoiceItem();
+  volItem.setTitle('想定文書分量')
+    .setChoiceValues(APP_CONFIG.VOLUMES.map(v => v.label))
+    .setRequired(true);
+
+  // 設問8: 予定麻酔方式
+  form.addMultipleChoiceItem()
+    .setTitle('施設標準の麻酔方式')
+    .setChoiceValues(APP_CONFIG.ANESTHESIA_TYPES)
+    .setRequired(true);
+
+  // 設問9: 入院期間の標準目安
+  form.addTextItem()
+    .setTitle('貴院での標準入院期間・滞在目安')
+    .setHelpText('例：3泊4日（前日入院、術後2日目退院）、日帰り手術、約1週間 など')
+    .setRequired(true);
+
+  // 設問10: 創部・縫合・パッキング仕様
+  form.addParagraphTextItem()
+    .setTitle('創部・縫合・鼻腔パッキング等の仕様')
+    .setHelpText('例：溶ける糸で縫合するため抜糸原則不要・防水テープ保護、術後鼻腔内に止血スポンジ留置（翌日抜去）など、貴院のクリニカルパス仕様をご記入ください。')
+    .setRequired(true);
+
+  // 設問11: シャワー・入浴・生活解禁の目安
+  form.addTextItem()
+    .setTitle('洗髪・シャワー・入浴解禁の標準目安')
+    .setHelpText('例：術翌日から首から下シャワー可、抜糸後から入浴可、退院翌日から洗髪可 など')
+    .setRequired(true);
+
+  // 設問12: 重点説明したい合併症・解剖学的リスク
+  form.addParagraphTextItem()
+    .setTitle('特に重点説明したい合併症・解剖学的特異性・偶発症')
+    .setHelpText('例：副神経麻痺（後頸部）、顔面神経麻痺（耳下腺・耳科）、反回神経麻痺（甲状腺）、目の腫れ・複視・髄液漏（副鼻腔）、術後出血 など')
+    .setRequired(true);
+
+  // 設問13: 貴院特有の追加注意事項・連絡基準（任意）
+  form.addParagraphTextItem()
+    .setTitle('貴院特有の注意事項・退院後指導・夜間緊急連絡基準（任意）')
+    .setHelpText('例：術後1ヶ月間は強く鼻をかまないこと、ハナクリーン鼻洗浄の徹底、38度以上の発熱や多量出血時は夜間救急へ連絡 など')
+    .setRequired(false);
+
+  // 設問14: PHI（個人健康情報）非含有の確認チェック
+  form.addCheckboxItem()
+    .setTitle('【重要確認】個人健康情報（PHI）の除外同意')
+    .setHelpText('本フォームに特定の患者氏名、カルテ番号、生年月日、特定の手術予定日を含めていないことを確認しました。')
+    .setChoiceValues(['上記を遵守し、個人情報を含まない定型説明文書として作成を依頼します'])
+    .setRequired(true);
+
+  // 2. 回答集計用スプレッドシートの新規作成
+  const ss = SpreadsheetApp.create(APP_CONFIG.SPREADSHEET_TITLE);
+  form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
+
+  // 3. Google Drive 生成Word保管フォルダの作成
+  const folder = DriveApp.createFolder(APP_CONFIG.DRIVE_FOLDER_NAME);
+
+  // 4. スプレッドシート内の管理シート構築
+  setupManagementSheets_(ss, folder.getUrl());
+
+  // 5. 送信時トリガーの登録（二重登録防止）
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(t => {
+    if (t.getHandlerFunction() === 'onFormSubmit') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger('onFormSubmit')
+    .forForm(form)
+    .onFormSubmit()
+    .create();
+
+  // 6. プロパティストアに保存
+  const prop = PropertiesService.getScriptProperties();
+  prop.setProperty('FORM_ID', form.getId());
+  prop.setProperty('SPREADSHEET_ID', ss.getId());
+  prop.setProperty('DRIVE_FOLDER_ID', folder.getId());
+  prop.setProperty('DRIVE_FOLDER_URL', folder.getUrl());
+  prop.setProperty(APP_CONFIG.ADMIN_EMAIL_PROPERTY, Session.getEffectiveUser().getEmail());
+
+  Logger.log('=== セットアップ完了 ===');
+  Logger.log('【参加者用 フォームURL】:\n' + form.getPublishedUrl());
+  Logger.log('【管理者用 フォーム編集URL】:\n' + form.getEditUrl());
+  Logger.log('【管理者用 スプレッドシートURL】:\n' + ss.getUrl());
+  Logger.log('【生成Word保管 DriveフォルダURL】:\n' + folder.getUrl());
+}
+
+/**
+ * スプレッドシート内の管理シートを構築
+ */
+function setupManagementSheets_(ss, folderUrl) {
+  // ホワイトリストシート
+  let wlSheet = ss.getSheetByName('ホワイトリスト');
+  if (!wlSheet) {
+    wlSheet = ss.insertSheet('ホワイトリスト', 0);
+  }
+  wlSheet.getRange('A1:E1').setValues([['メールアドレス', '医師氏名', 'ご所属施設名', '有効フラグ', '備考']])
+    .setFontWeight('bold').setBackground('#1A365D').setFontColor('#FFFFFF');
+  
+  // 初期行として現在の実行管理者とサンプル行を登録
+  const adminEmail = Session.getEffectiveUser().getEmail();
+  wlSheet.getRange('A2:E4').setValues([
+    [adminEmail, '管理者（医師）', '本院 耳鼻咽喉科', 'TRUE', 'システム管理者'],
+    ['doctor.sample1@hospital-a.jp', '山田 太郎', '県立総合病院 耳鼻咽喉科', 'TRUE', '副鼻腔炎パイロット検証'],
+    ['ent.suzuki@clinic-b.or.jp', '鈴木 一郎', 'すずき耳鼻咽喉科クリニック', 'TRUE', '日帰り手術パス検証']
+  ]);
+  wlSheet.setColumnWidth(1, 240);
+  wlSheet.setColumnWidth(2, 130);
+  wlSheet.setColumnWidth(3, 200);
+  wlSheet.setColumnWidth(4, 90);
+  wlSheet.setColumnWidth(5, 200);
+
+  // 依頼管理キューシート
+  let queueSheet = ss.getSheetByName('依頼管理キュー');
+  if (!queueSheet) {
+    queueSheet = ss.insertSheet('依頼管理キュー', 1);
+  }
+  queueSheet.getRange('A1:J1').setValues([[
+    '受付ID', '受付日時', 'ステータス', '依頼医氏名', '所属施設', 'メールアドレス', '対象術式', 'ローカル実行用JSON', '生成WordファイルDriveURL', '下書き作成日時'
+  ]]).setFontWeight('bold').setBackground('#2B6CB0').setFontColor('#FFFFFF');
+  queueSheet.setColumnWidth(1, 150);
+  queueSheet.setColumnWidth(2, 140);
+  queueSheet.setColumnWidth(3, 160);
+  queueSheet.setColumnWidth(4, 110);
+  queueSheet.setColumnWidth(5, 180);
+  queueSheet.setColumnWidth(6, 200);
+  queueSheet.setColumnWidth(7, 220);
+  queueSheet.setColumnWidth(8, 250);
+  queueSheet.setColumnWidth(9, 250);
+  queueSheet.setColumnWidth(10, 140);
+
+  // 集計ダッシュボードシート
+  let dashSheet = ss.getSheetByName('集計ダッシュボード');
+  if (!dashSheet) {
+    dashSheet = ss.insertSheet('集計ダッシュボード', 2);
+  }
+  dashSheet.getRange('A1:D1').merge().setValue('【リアルタイム集計】手術説明書リクエスト受付状況')
+    .setFontWeight('bold').setFontSize(14).setBackground('#2D3748').setFontColor('#FFFFFF');
+  dashSheet.getRange('A3:B6').setValues([
+    ['総リクエスト件数', '=COUNTA(\'依頼管理キュー\'!A2:A)'],
+    ['XMLプロンプト返送済（Word生成待）', '=COUNTIF(\'依頼管理キュー\'!C2:C, "*Word生成待*")'],
+    ['Word下書き作成・送付完了', '=COUNTIF(\'依頼管理キュー\'!C2:C, "*完了*")'],
+    ['未登録・却下件数', '=COUNTIF(\'依頼管理キュー\'!C2:C, "*却下*")']
+  ]).setFontWeight('bold');
+  dashSheet.getRange('A8:B8').setValues([['生成Wordファイル保管場所', folderUrl]]);
+  dashSheet.setColumnWidth(1, 260);
+  dashSheet.setColumnWidth(2, 350);
+}
+
+/**
+ * フォーム送信トリガーハンドラー
+ */
+function onFormSubmit(e) {
+  try {
+    const respondentEmail = normalizeEmail_(e.response.getRespondentEmail());
+    const itemResponses = e.response.getItemResponses();
+    
+    let facility = '';
+    let doctorName = '';
+    let category = '';
+    let procedureSelection = '';
+    let customProcedure = '';
+    let audience = '';
+    let volume = '';
+    let anesthesia = '';
+    let stayDuration = '';
+    let woundCare = '';
+    let bathingRule = '';
+    let complications = '';
+    let customNotes = '';
+
+    for (let i = 0; i < itemResponses.length; i++) {
+      const title = itemResponses[i].getItem().getTitle();
+      const val = itemResponses[i].getResponse();
+
+      if (title.indexOf('ご所属施設') !== -1) facility = val;
+      else if (title.indexOf('ご依頼医師') !== -1) doctorName = val;
+      else if (title.indexOf('対象領域') !== -1) category = val;
+      else if (title.indexOf('対象術式・処置・疾患名') !== -1) procedureSelection = val;
+      else if (title.indexOf('具体的な術式・疾患名') !== -1) customProcedure = val;
+      else if (title.indexOf('対象読者層') !== -1) audience = val;
+      else if (title.indexOf('想定文書分量') !== -1) volume = val;
+      else if (title.indexOf('麻酔方式') !== -1) anesthesia = val;
+      else if (title.indexOf('標準入院期間') !== -1) stayDuration = val;
+      else if (title.indexOf('創部・縫合') !== -1) woundCare = val;
+      else if (title.indexOf('洗髪・シャワー') !== -1) bathingRule = val;
+      else if (title.indexOf('重点説明したい合併症') !== -1) complications = val;
+      else if (title.indexOf('特有の注意事項') !== -1) customNotes = val;
+    }
+
+    const procedureName = (procedureSelection.indexOf('その他') !== -1 && customProcedure)
+      ? customProcedure
+      : procedureSelection;
+
+    const prop = PropertiesService.getScriptProperties();
+    const ssId = prop.getProperty('SPREADSHEET_ID');
+    const ss = SpreadsheetApp.openById(ssId);
+
+    // 1. ホワイトリスト判定
+    const wlSheet = ss.getSheetByName('ホワイトリスト');
+    const wlData = wlSheet.getDataRange().getValues();
+    const wlRows = [];
+    for (let r = 1; r < wlData.length; r++) {
+      wlRows.push({
+        email: wlData[r][0],
+        doctorName: wlData[r][1],
+        facility: wlData[r][2],
+        enabled: wlData[r][3],
+        notes: wlData[r][4]
+      });
+    }
+
+    const authUser = isWhitelistedUser_(respondentEmail, wlRows);
+    const queueSheet = ss.getSheetByName('依頼管理キュー');
+    const nowIso = Utilities.formatDate(new Date(), 'Asia/Tokyo', "yyyy-MM-dd'T'HH:mm:ssXXX");
+    const requestId = generateRequestId_();
+
+    if (!authUser) {
+      Logger.log(`未登録アカウントからのリクエスト拒否: ${respondentEmail}`);
+      queueSheet.appendRow([
+        requestId, nowIso, '却下(未登録アカウント)', doctorName, facility, respondentEmail, procedureName, '', '', ''
+      ]);
+
+      GmailApp.sendEmail(
+        respondentEmail,
+        '【ご案内】手術説明文書作成システム 利用権限について',
+        `${doctorName || '先生'}
+
+お世話になっております。手術説明文書作成システム事務局です。
+
+このたびは作成リクエストをお送りいただき誠にありがとうございます。
+大変恐縮ながら、現在本システムは「事前登録いただいた共同研究・パイロット協力施設」に限定して稼働しております。
+ご入力いただいたGoogleアカウント（${respondentEmail}）はホワイトリストに登録されておりません。
+
+ご利用をご希望の場合は、当事務局（${getAdminEmail_()}）まで利用申請をお願い申し上げます。
+
+--------------------------------------------------
+手術説明文書作成システム 事務局
+--------------------------------------------------`
+      );
+      return;
+    }
+
+    // 2. PHIフィルタ検査
+    const phiErrors = detectPotentialPhi_([
+      facility, doctorName, customProcedure, woundCare, bathingRule, complications, customNotes
+    ]);
+
+    if (phiErrors.length > 0) {
+      Logger.log(`PHI検知による保留: ${respondentEmail}`);
+      queueSheet.appendRow([
+        requestId, nowIso, '保留(PHI疑義検出)', doctorName, facility, respondentEmail, procedureName,
+        JSON.stringify({ phiErrors: phiErrors }), '', ''
+      ]);
+
+      GmailApp.sendEmail(
+        respondentEmail,
+        `【要確認】手術説明書リクエスト受付保留のご連絡（${requestId}）`,
+        `${authUser.doctorName} 先生
+（${authUser.facility}）
+
+お世話になっております。手術説明書作成システム事務局です。
+
+リクエスト（受付ID: ${requestId}）を受領いたしましたが、ご入力内容の中に「個人健康情報（特定の日付、氏名、ID等）」と推測される記載が検知されたため、医療安全ルールに基づき自動処理を一時保留といたしました。
+
+検知理由：
+${phiErrors.map(e => '・' + e).join('\n')}
+
+恐れ入りますが、患者固有情報を除外した一般的な定型説明文書として、再度フォームよりご送信いただきますようお願い申し上げます。
+
+--------------------------------------------------
+手術説明文書作成システム 事務局
+--------------------------------------------------`
+      );
+      return;
+    }
+
+    // 3. リクエストデータの構築
+    const requestPayload = {
+      requestId: requestId,
+      requestedAt: nowIso,
+      doctorEmail: respondentEmail,
+      doctorName: authUser.doctorName || doctorName,
+      facility: authUser.facility || facility,
+      category: category,
+      procedureName: procedureName,
+      targetAudienceLabel: audience,
+      volumeLabel: volume,
+      anesthesia: anesthesia,
+      stayDuration: stayDuration,
+      woundCare: woundCare,
+      bathingRule: bathingRule,
+      complications: complications,
+      customNotes: customNotes,
+      phiConsent: true
+    };
+
+    // 4. トラックA: XMLプロンプト生成
+    const xmlPrompt = buildXmlPrompt_(requestPayload);
+
+    // キューシートへ記録
+    queueSheet.appendRow([
+      requestId,
+      nowIso,
+      'XML返送済(Word生成待)',
+      requestPayload.doctorName,
+      requestPayload.facility,
+      requestPayload.doctorEmail,
+      requestPayload.procedureName,
+      JSON.stringify(requestPayload),
+      '',
+      ''
+    ]);
+
+    // 5. 依頼医師へトラックAメール（XMLプロンプト）送信
+    const mailSubject = `【即時返信】${procedureName} 説明書プロンプトのお届け（受付ID: ${requestId}）`;
+    const mailBody = 
+`${requestPayload.doctorName} 先生
+（${requestPayload.facility}）
+
+お疲れ様です。手術説明文書作成システム事務局です。
+
+「${procedureName}」の患者説明文書作成リクエストを受け付けました。
+（受付ID: ${requestId}）
+
+本システムでは、先生の待ち時間をゼロにするため、まず手元のAIですぐに試せる「XML構造化プロンプト」をお届けします。
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+■ トラックA：精緻なXML構造化プロンプト
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+以下のテキストを全てコピーし、ご自身のChatGPTやClaude等のAIにそのまま貼り付けてください。貴院のクリニカルパスや合併症リスクを反映したドラフト文章が即座に出力されます。
+
+--------------------------------------------------
+${xmlPrompt}
+--------------------------------------------------
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+■ トラックB：組版済みWord（.docx）の後日提供について
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+現在、当方のローカルPC（母艦エージェント）にて、上記内容に基づき以下の処理を順次進めております。
+1. Markdown形式の標準文書ドラフト作成
+2. 決定論的プログラムによる必須項目・禁止語句（過度な安心表現の排除等）の機械的検品
+3. A4印刷最適化（OpenXMLネイティブ）によるWord文書（.docx）の自動組版
+
+完成次第、担当医確認用のドラフトWordファイルを本メールアドレス宛てにお送りいたします。今しばらくお待ちください。
+
+※本資料はAI起草の試作版です。患者様への臨床使用前に、必ず貴院の運用基準および先生ご自身の最終確認（Human Check）を行ってください。
+
+--------------------------------------------------
+手術説明文書作成システム 事務局
+--------------------------------------------------`;
+
+    GmailApp.sendEmail(requestPayload.doctorEmail, mailSubject, mailBody);
+    Logger.log(`トラックA XMLプロンプト送信完了: ${requestPayload.doctorEmail}`);
+
+    // 管理者への通知
+    const adminEmail = getAdminEmail_();
+    GmailApp.sendEmail(
+      adminEmail,
+      `【新規依頼】${requestPayload.facility} ${requestPayload.doctorName}先生（${requestId}）`,
+      `新しい手術説明書リクエストがありました。\n\n受付ID: ${requestId}\n施設: ${requestPayload.facility}\n医師: ${requestPayload.doctorName} 先生\n術式: ${procedureName}\n\nスプレッドシートの「依頼管理キュー」シートよりJSONを取得し、ローカル環境でWord組版を実行してください。\n${ss.getUrl()}`
+    );
+
+  } catch (err) {
+    Logger.log(`onFormSubmit エラー: ${err.toString()}`);
+  }
+}
+
+/**
+ * Google Drive保管フォルダから生成済みWordファイルを紐付けてGmail返信下書きを作成
+ */
+function createDeliveryDraftsForReadyRows() {
+  const prop = PropertiesService.getScriptProperties();
+  const ssId = prop.getProperty('SPREADSHEET_ID');
+  const folderId = prop.getProperty('DRIVE_FOLDER_ID');
+  
+  if (!ssId || !folderId) {
+    SpreadsheetApp.getUi().alert('エラー: スクリプトプロパティ（SPREADSHEET_ID / DRIVE_FOLDER_ID）が設定されていません。');
+    return;
+  }
+
+  const ss = SpreadsheetApp.openById(ssId);
+  const queueSheet = ss.getSheetByName('依頼管理キュー');
+  const folder = DriveApp.getFolderById(folderId);
+  const files = folder.getFiles();
+  const fileMap = {}; // requestId -> file
+
+  while (files.hasNext()) {
+    const file = files.next();
+    const name = file.getName();
+    // ファイル名中の受付IDを抽出 (REQ-YYYYMMDD-XXXX)
+    const match = name.match(/REQ-\d{8}-[A-Za-z0-9]+/);
+    if (match) {
+      fileMap[match[0]] = file;
+    }
+  }
+
+  const data = queueSheet.getDataRange().getValues();
+  let createdCount = 0;
+
+  for (let r = 1; r < data.length; r++) {
+    const reqId = data[r][0];
+    const status = data[r][2];
+    const docName = data[r][3];
+    const facility = data[r][4];
+    const email = data[r][5];
+    const procedure = data[r][6];
+
+    // Word生成待ちの行に対して、Driveに一致するファイルが存在する場合
+    if (status.indexOf('Word生成待') !== -1 && fileMap[reqId]) {
+      const file = fileMap[reqId];
+      const subject = `【完成Word納品】${procedure} 手術説明書ドラフト（受付ID: ${reqId}）`;
+      const body = 
+`${docName} 先生
+（${facility}）
+
+お疲れ様です。手術説明文書作成システム事務局です。
+
+ご依頼いただいておりました「${procedure}」の患者説明文書について、当方のローカルPCエージェントによる機械的検品およびA4組版が完了いたしましたので、Wordファイル（.docx）を添付にてお送りいたします。
+（受付ID: ${reqId}）
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+■ 添付ファイル
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+・${file.getName()}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+■ 医療安全・臨床使用にあたってのお願い（Human Checkの実施）
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. 本説明書はAI支援により起草された「試作ドラフト」です。
+2. 貴院のクリニカルパス、緊急連絡先電話番号、担当医名などの空欄・下線部をご確認・ご調整の上、必ず担当医ご自身の医学的承認を経てから患者様へご説明・ご交付ください。
+3. 表題直下の「手術日・術側」は、外来・病棟現場で手書き記入してそのままお使いいただけます。
+
+ご不明な点や修正要望がございましたら、いつでもお気軽にお知らせください。
+先生の日常診療の負担軽減に少しでもお役に立てれば幸いです。
+
+--------------------------------------------------
+手術説明文書作成システム 事務局
+--------------------------------------------------`;
+
+      // 誤送信防止のため「Gmail下書き作成」を実施
+      GmailApp.createDraft(email, subject, body, {
+        attachments: [file.getAs(MimeType.MICROSOFT_WORD)]
+      });
+
+      // シートを更新
+      const nowStr = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm');
+      queueSheet.getRange(r + 1, 3).setValue('下書き作成済(確認後送信)');
+      queueSheet.getRange(r + 1, 9).setValue(file.getUrl());
+      queueSheet.getRange(r + 1, 10).setValue(nowStr);
+      createdCount++;
+    }
+  }
+
+  SpreadsheetApp.getUi().alert(`処理完了: ${createdCount} 件のGmail返信下書きを作成しました。\nGmailの「下書き」トレイをご確認ください。`);
+}
+
+/**
+ * 選択行を「送付完了」に更新
+ */
+function markSelectedRowsCompleted() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  if (sheet.getName() !== '依頼管理キュー') {
+    SpreadsheetApp.getUi().alert('「依頼管理キュー」シートを選択した状態で実行してください。');
+    return;
+  }
+  const selection = sheet.getSelection().getActiveRange();
+  const startRow = selection.getRow();
+  const numRows = selection.getNumRows();
+
+  for (let i = 0; i < numRows; i++) {
+    const row = startRow + i;
+    if (row > 1) {
+      sheet.getRange(row, 3).setValue('確認済・送付完了');
+    }
+  }
+  SpreadsheetApp.getUi().alert(`${numRows} 行のステータスを「確認済・送付完了」に更新しました。`);
+}
+
+/**
+ * システム状態と保管フォルダの確認
+ */
+function checkSystemStatus() {
+  const prop = PropertiesService.getScriptProperties();
+  const folderUrl = prop.getProperty('DRIVE_FOLDER_URL') || '未設定';
+  SpreadsheetApp.getUi().alert(
+    `【システム正常】\n` +
+    `バージョン: ${APP_CONFIG.APP_VERSION}\n` +
+    `生成Word保管フォルダ:\n${folderUrl}`
+  );
+}

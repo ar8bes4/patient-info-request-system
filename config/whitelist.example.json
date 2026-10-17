@@ -1,0 +1,23 @@
+[
+  {
+    "email": "doctor.sample1@hospital-a.jp",
+    "doctorName": "山田 太郎",
+    "facility": "県立総合病院 耳鼻咽喉科",
+    "enabled": true,
+    "notes": "パイロット協力医（耳鼻科専門医）"
+  },
+  {
+    "email": "ent.suzuki@clinic-b.or.jp",
+    "doctorName": "鈴木 一郎",
+    "facility": "すずき耳鼻咽喉科クリニック",
+    "enabled": true,
+    "notes": "日帰り副鼻腔手術・短期滞在手術検証"
+  },
+  {
+    "email": "inactive.test@sample.jp",
+    "doctorName": "試験 停止",
+    "facility": "テスト病院",
+    "enabled": false,
+    "notes": "無効化アカウントテスト用"
+  }
+]

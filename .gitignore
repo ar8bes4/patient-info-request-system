@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# clasp & credentials
+.clasp.json
+credentials.json
+
+# Output and temp files
+output/
+dist/
+*.docx
+*.pdf
+.DS_Store
+*.tmp
+__pycache__/
+*.py[cod]
+.pytest_cache/
