@@ -16,10 +16,32 @@ function onOpen() {
 }
 
 /**
+ * 過去に生成されたフォーム・シート・フォルダのクリーンアップ（再実行時の重複増殖防止）
+ */
+function cleanUpOldFiles_() {
+  const prop = PropertiesService.getScriptProperties();
+  const oldFormId = prop.getProperty('FORM_ID');
+  const oldSsId = prop.getProperty('SPREADSHEET_ID');
+  const oldFolderId = prop.getProperty('DRIVE_FOLDER_ID');
+  if (oldFormId) {
+    try { DriveApp.getFileById(oldFormId).setTrashed(true); } catch (e) {}
+  }
+  if (oldSsId) {
+    try { DriveApp.getFileById(oldSsId).setTrashed(true); } catch (e) {}
+  }
+  if (oldFolderId) {
+    try { DriveApp.getFolderById(oldFolderId).setTrashed(true); } catch (e) {}
+  }
+}
+
+/**
  * フォーム・スプレッドシート・Driveフォルダ・トリガーを一括自動生成するセットアップ関数
  */
 function setupRequestSystem() {
   Logger.log('=== 手術説明書リクエスト受付システム セットアップ開始 ===');
+  
+  // 前回実行時の旧ファイルをゴミ箱へ移動して重複を防止
+  cleanUpOldFiles_();
 
   // 1. Googleフォームの新規作成
   const form = FormApp.create(APP_CONFIG.FORM_TITLE);
