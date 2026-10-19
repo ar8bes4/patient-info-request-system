@@ -84,7 +84,7 @@ function buildXmlPrompt_(req) {
   const category = req.category || '耳鼻咽喉科';
   const procedure = req.procedureName || '手術・処置・治療';
   const audience = req.targetAudienceLabel || '成人向け（標準的）';
-  const volume = req.volumeLabel || '標準的（A4用紙2〜3枚・詳細）';
+  const volume = req.volumeLabel || '詳細（A4用紙2〜4枚）';
 
   // 治療方針・運用仕様の集約（新形式 treatmentProtocol または旧形式のフォールバック）
   let protocolInfo = req.treatmentProtocol || '';

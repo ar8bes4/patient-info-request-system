@@ -43,8 +43,8 @@ const APP_CONFIG = {
 
   // 分量オプション
   VOLUMES: [
-    { value: 'standard', label: '標準的（A4用紙2〜3枚・詳細）' },
-    { value: 'a4_one', label: 'A4用紙1枚（要点コンパクト）' }
+    { value: 'standard', label: '詳細（A4用紙2〜4枚）' },
+    { value: 'a4_one', label: '要点コンパクト（A4用紙1枚）' }
   ],
 
   // 麻酔法

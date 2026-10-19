@@ -99,6 +99,41 @@ function cleanUpDuplicateFiles() {
 }
 
 /**
+ * 既存フォームのメールアドレス収集を「手動入力」から「Googleログイン認証済み（Verified）」に一発変更する
+ * （フォームを再作成せずに、手動入力欄だけを消去したい場合に実行してください）
+ */
+function updateExistingFormToVerifiedEmail() {
+  const prop = PropertiesService.getScriptProperties();
+  let formId = prop.getProperty('FORM_ID');
+  
+  if (!formId) {
+    const iter = DriveApp.getFilesByName(APP_CONFIG.FORM_TITLE);
+    if (iter.hasNext()) {
+      formId = iter.next().getId();
+    }
+  }
+  
+  if (!formId) {
+    Logger.log('エラー: フォームが見つかりませんでした。');
+    return;
+  }
+  
+  const form = FormApp.openById(formId);
+  form.setCollectEmail(true);
+  try {
+    if (FormApp.EmailCollectionType && FormApp.EmailCollectionType.VERIFIED) {
+      form.setEmailCollectionType(FormApp.EmailCollectionType.VERIFIED);
+      Logger.log(`【成功】フォーム(${form.getTitle()})のメール収集タイプを「確認済み(VERIFIED)」に更新しました！`);
+      Logger.log('回答画面を手動で再読込すると、メールアドレスの入力欄が消滅しています。');
+    } else {
+      Logger.log('注意: フォーム編集画面の「設定」>「回答」>「メールアドレスを収集する」を「確認済み」に手動で変更してください。');
+    }
+  } catch (e) {
+    Logger.log(`設定エラー: ${e.toString()}`);
+  }
+}
+
+/**
  * 同名ファイルのうち最新の1つを残して古いものをゴミ箱へ移動
  */
 function keepLatestFileAndTrashOthers_(name) {
@@ -183,8 +218,15 @@ function setupRequestSystem() {
     '特定の患者氏名、カルテ番号、生年月日、具体的な手術予定日などの個人健康情報（PHI）は絶対に入力しないでください。本システムは施設標準の定型説明文書（レディメイド資料）の作成専用です。'
   );
   
-  // Googleアカウントによるログインおよび認証済みメールアドレス収集を強制
+  // Googleアカウントによるログインおよび認証済みメールアドレス収集（手動入力不要のVerified設定）
   form.setCollectEmail(true);
+  try {
+    if (FormApp.EmailCollectionType && FormApp.EmailCollectionType.VERIFIED) {
+      form.setEmailCollectionType(FormApp.EmailCollectionType.VERIFIED);
+    }
+  } catch (e) {
+    Logger.log('setEmailCollectionType setting: ' + e.toString());
+  }
   form.setShowLinkToRespondAgain(false);
 
   // 設問1: 作成を希望する説明文書の内容・対象（必須・自由記述）
