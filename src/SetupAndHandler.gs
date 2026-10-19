@@ -187,38 +187,14 @@ function setupRequestSystem() {
   form.setCollectEmail(true);
   form.setShowLinkToRespondAgain(false);
 
-  // 設問1: ご所属施設名
-  form.addTextItem()
-    .setTitle('ご所属施設・診療科名')
-    .setHelpText('例：県立総合病院 耳鼻咽喉科、〇〇クリニック')
-    .setRequired(true);
-
-  // 設問2: ご氏名
-  form.addTextItem()
-    .setTitle('ご依頼医師 氏名')
-    .setHelpText('例：浜松 太郎（漢字フルネーム）')
-    .setRequired(true);
-
-  // 設問3: 領域カテゴリ
-  const catItem = form.addListItem();
-  catItem.setTitle('対象領域カテゴリ')
-    .setChoiceValues(APP_CONFIG.CATEGORIES.map(c => c.name))
-    .setRequired(true);
-
-  // 設問4: 対象術式・疾患名（主要術式選択または自由記述）
-  const allProcedures = [];
-  APP_CONFIG.CATEGORIES.forEach(cat => {
-    cat.procedures.forEach(p => {
-      if (allProcedures.indexOf(p) === -1) allProcedures.push(p);
-    });
-  });
+  // 設問1: 対象術式・疾患名（主要14術式または自由記述）
   const procItem = form.addListItem();
   procItem.setTitle('対象術式・処置・疾患名')
     .setHelpText('リストから選択してください。「その他」の場合は次の自由記述欄に入力してください。')
-    .setChoiceValues(allProcedures)
+    .setChoiceValues(APP_CONFIG.PROCEDURES)
     .setRequired(true);
 
-  // 設問5: 自由記述術式名（その他の場合）
+  // 設問2: 自由記述術式名（その他の場合）
   form.addTextItem()
     .setTitle('【上記でその他を選択した場合】具体的な術式・疾患名')
     .setHelpText('例：耳下腺腫瘍摘出術（浅葉切除）、甲状腺片葉切除術 など')
@@ -380,50 +356,11 @@ function setupManagementSheets_(ss, folderUrl) {
 function onFormSubmit(e) {
   try {
     const respondentEmail = normalizeEmail_(e.response.getRespondentEmail());
-    const itemResponses = e.response.getItemResponses();
-    
-    let facility = '';
-    let doctorName = '';
-    let category = '';
-    let procedureSelection = '';
-    let customProcedure = '';
-    let audience = '';
-    let volume = '';
-    let anesthesia = '';
-    let stayDuration = '';
-    let woundCare = '';
-    let bathingRule = '';
-    let complications = '';
-    let customNotes = '';
-
-    for (let i = 0; i < itemResponses.length; i++) {
-      const title = itemResponses[i].getItem().getTitle();
-      const val = itemResponses[i].getResponse();
-
-      if (title.indexOf('ご所属施設') !== -1) facility = val;
-      else if (title.indexOf('ご依頼医師') !== -1) doctorName = val;
-      else if (title.indexOf('対象領域') !== -1) category = val;
-      else if (title.indexOf('対象術式・処置・疾患名') !== -1) procedureSelection = val;
-      else if (title.indexOf('具体的な術式・疾患名') !== -1) customProcedure = val;
-      else if (title.indexOf('対象読者層') !== -1) audience = val;
-      else if (title.indexOf('想定文書分量') !== -1) volume = val;
-      else if (title.indexOf('麻酔方式') !== -1) anesthesia = val;
-      else if (title.indexOf('標準入院期間') !== -1) stayDuration = val;
-      else if (title.indexOf('創部・縫合') !== -1) woundCare = val;
-      else if (title.indexOf('洗髪・シャワー') !== -1) bathingRule = val;
-      else if (title.indexOf('重点説明したい合併症') !== -1) complications = val;
-      else if (title.indexOf('特有の注意事項') !== -1) customNotes = val;
-    }
-
-    const procedureName = (procedureSelection.indexOf('その他') !== -1 && customProcedure)
-      ? customProcedure
-      : procedureSelection;
-
     const prop = PropertiesService.getScriptProperties();
     const ssId = prop.getProperty('SPREADSHEET_ID');
     const ss = SpreadsheetApp.openById(ssId);
 
-    // 1. ホワイトリスト判定
+    // 1. ホワイトリスト判定（ログイン済みメールアドレス照合）
     const wlSheet = ss.getSheetByName('ホワイトリスト');
     const wlData = wlSheet.getDataRange().getValues();
     const wlRows = [];
@@ -441,6 +378,40 @@ function onFormSubmit(e) {
     const queueSheet = ss.getSheetByName('依頼管理キュー');
     const nowIso = Utilities.formatDate(new Date(), 'Asia/Tokyo', "yyyy-MM-dd'T'HH:mm:ssXXX");
     const requestId = generateRequestId_();
+    const doctorName = authUser ? authUser.doctorName : '先生';
+    const facility = authUser ? authUser.facility : '未登録施設';
+
+    const itemResponses = e.response.getItemResponses();
+    let procedureSelection = '';
+    let customProcedure = '';
+    let audience = '';
+    let volume = '';
+    let anesthesia = '';
+    let stayDuration = '';
+    let woundCare = '';
+    let bathingRule = '';
+    let complications = '';
+    let customNotes = '';
+
+    for (let i = 0; i < itemResponses.length; i++) {
+      const title = itemResponses[i].getItem().getTitle();
+      const val = itemResponses[i].getResponse();
+
+      if (title.indexOf('対象術式・処置・疾患名') !== -1) procedureSelection = val;
+      else if (title.indexOf('具体的な術式・疾患名') !== -1) customProcedure = val;
+      else if (title.indexOf('対象読者層') !== -1) audience = val;
+      else if (title.indexOf('想定文書分量') !== -1) volume = val;
+      else if (title.indexOf('麻酔方式') !== -1) anesthesia = val;
+      else if (title.indexOf('標準入院期間') !== -1) stayDuration = val;
+      else if (title.indexOf('創部・縫合') !== -1) woundCare = val;
+      else if (title.indexOf('洗髪・シャワー') !== -1) bathingRule = val;
+      else if (title.indexOf('重点説明したい合併症') !== -1) complications = val;
+      else if (title.indexOf('特有の注意事項') !== -1) customNotes = val;
+    }
+
+    const procedureName = (procedureSelection.indexOf('その他') !== -1 && customProcedure)
+      ? customProcedure
+      : procedureSelection;
 
     if (!authUser) {
       Logger.log(`未登録アカウントからのリクエスト拒否: ${respondentEmail}`);
@@ -509,7 +480,7 @@ ${phiErrors.map(e => '・' + e).join('\n')}
       doctorEmail: respondentEmail,
       doctorName: authUser.doctorName || doctorName,
       facility: authUser.facility || facility,
-      category: category,
+      category: '耳鼻咽喉科',
       procedureName: procedureName,
       targetAudienceLabel: audience,
       volumeLabel: volume,

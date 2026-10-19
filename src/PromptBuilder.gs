@@ -101,7 +101,6 @@ function buildXmlPrompt_(req) {
 
     <clinical_context>
         - 依頼施設：${facility}
-        - 領域カテゴリ：${category}
         - 対象疾患・術式：${procedure}
         - 対象読者層：${audience}
         - 想定文書分量：${volume}${customNotes}
