@@ -134,6 +134,49 @@ function updateExistingFormToVerifiedEmail() {
 }
 
 /**
+ * 既存のホワイトリストシートの所属施設名右隣（D列）に「診療科名」列を自動挿入・初期化するマイグレーション関数
+ * （スプレッドシートを作り直さずに、現在のシートのまま診療科列を追加したい場合に実行してください）
+ */
+function addDepartmentColumnToWhitelist() {
+  const prop = PropertiesService.getScriptProperties();
+  const ssId = prop.getProperty('SPREADSHEET_ID');
+  if (!ssId) {
+    Logger.log('エラー: スプレッドシートIDが見つかりません。');
+    return;
+  }
+  const ss = SpreadsheetApp.openById(ssId);
+  const wlSheet = ss.getSheetByName('ホワイトリスト');
+  if (!wlSheet) {
+    Logger.log('エラー: ホワイトリストシートが見つかりません。');
+    return;
+  }
+
+  const header = wlSheet.getRange(1, 1, 1, Math.max(wlSheet.getLastColumn(), 5)).getValues()[0];
+  if (header[3] === '診療科名') {
+    Logger.log('【確認】既にD列は「診療科名」になっています。更新は不要です。');
+    return;
+  }
+
+  // C列（ご所属施設名）の右隣に1列挿入（新しいD列）
+  wlSheet.insertColumnAfter(3);
+  wlSheet.getRange('D1').setValue('診療科名')
+    .setFontWeight('bold').setBackground('#1A365D').setFontColor('#FFFFFF');
+  
+  // 既存データ行にデフォルトで「耳鼻咽喉科」を入力
+  const lastRow = wlSheet.getLastRow();
+  if (lastRow >= 2) {
+    const defaultDeps = [];
+    for (let r = 2; r <= lastRow; r++) {
+      defaultDeps.push(['耳鼻咽喉科']);
+    }
+    wlSheet.getRange(2, 4, defaultDeps.length, 1).setValues(defaultDeps);
+  }
+
+  wlSheet.setColumnWidth(4, 140);
+  Logger.log('【成功】ホワイトリストシートのD列に「診療科名」列を挿入し、耳鼻咽喉科を初期設定しました！');
+}
+
+/**
  * 同名ファイルのうち最新の1つを残して古いものをゴミ箱へ移動
  */
 function keepLatestFileAndTrashOthers_(name) {
@@ -311,21 +354,22 @@ function setupManagementSheets_(ss, folderUrl) {
   if (!wlSheet) {
     wlSheet = ss.insertSheet('ホワイトリスト', 0);
   }
-  wlSheet.getRange('A1:E1').setValues([['メールアドレス', '医師氏名', 'ご所属施設名', '有効フラグ', '備考']])
+  wlSheet.getRange('A1:F1').setValues([['メールアドレス', '医師氏名', 'ご所属施設名', '診療科名', '有効フラグ', '備考']])
     .setFontWeight('bold').setBackground('#1A365D').setFontColor('#FFFFFF');
   
   // 初期行として現在の実行管理者とサンプル行を登録
   const adminEmail = Session.getEffectiveUser().getEmail();
-  wlSheet.getRange('A2:E4').setValues([
-    [adminEmail, '管理者（医師）', '本院 耳鼻咽喉科', 'TRUE', 'システム管理者'],
-    ['doctor.sample1@hospital-a.jp', '山田 太郎', '県立総合病院 耳鼻咽喉科', 'TRUE', '副鼻腔炎パイロット検証'],
-    ['ent.suzuki@clinic-b.or.jp', '鈴木 一郎', 'すずき耳鼻咽喉科クリニック', 'TRUE', '日帰り手術パス検証']
+  wlSheet.getRange('A2:F4').setValues([
+    [adminEmail, '新村 大地', '磐田市立総合病院', '耳鼻咽喉科', 'TRUE', 'システム管理者'],
+    ['doctor.sample1@hospital-a.jp', '山田 太郎', '県立総合病院', '耳鼻咽喉科', 'TRUE', '副鼻腔炎パイロット検証'],
+    ['ent.suzuki@clinic-b.or.jp', '鈴木 一郎', 'すずき耳鼻咽喉科クリニック', '耳鼻咽喉科', 'TRUE', '日帰り手術パス検証']
   ]);
   wlSheet.setColumnWidth(1, 240);
   wlSheet.setColumnWidth(2, 130);
   wlSheet.setColumnWidth(3, 200);
-  wlSheet.setColumnWidth(4, 90);
-  wlSheet.setColumnWidth(5, 200);
+  wlSheet.setColumnWidth(4, 140);
+  wlSheet.setColumnWidth(5, 90);
+  wlSheet.setColumnWidth(6, 200);
 
   // 依頼管理キューシート
   let queueSheet = ss.getSheetByName('依頼管理キュー');
@@ -378,14 +422,29 @@ function onFormSubmit(e) {
     const wlSheet = ss.getSheetByName('ホワイトリスト');
     const wlData = wlSheet.getDataRange().getValues();
     const wlRows = [];
+    const headerRow = wlData[0] || [];
+    const hasDeptCol = (headerRow.length >= 6 && headerRow[3] === '診療科名');
+
     for (let r = 1; r < wlData.length; r++) {
-      wlRows.push({
-        email: wlData[r][0],
-        doctorName: wlData[r][1],
-        facility: wlData[r][2],
-        enabled: wlData[r][3],
-        notes: wlData[r][4]
-      });
+      if (hasDeptCol) {
+        wlRows.push({
+          email: wlData[r][0],
+          doctorName: wlData[r][1],
+          facility: wlData[r][2],
+          department: wlData[r][3] || '耳鼻咽喉科',
+          enabled: wlData[r][4],
+          notes: wlData[r][5]
+        });
+      } else {
+        wlRows.push({
+          email: wlData[r][0],
+          doctorName: wlData[r][1],
+          facility: wlData[r][2],
+          department: '耳鼻咽喉科',
+          enabled: wlData[r][3],
+          notes: wlData[r][4]
+        });
+      }
     }
 
     const authUser = isWhitelistedUser_(respondentEmail, wlRows);
@@ -394,6 +453,7 @@ function onFormSubmit(e) {
     const requestId = generateRequestId_();
     const doctorName = authUser ? authUser.doctorName : '先生';
     const facility = authUser ? authUser.facility : '未登録施設';
+    const department = authUser ? (authUser.department || '耳鼻咽喉科') : '耳鼻咽喉科';
 
     const itemResponses = e.response.getItemResponses();
     let procedureSelection = '';
@@ -486,7 +546,8 @@ ${phiErrors.map(e => '・' + e).join('\n')}
       doctorEmail: respondentEmail,
       doctorName: authUser.doctorName || doctorName,
       facility: authUser.facility || facility,
-      category: '耳鼻咽喉科',
+      department: department,
+      category: department,
       procedureName: procedureName,
       targetAudienceLabel: audience,
       volumeLabel: volume,
@@ -497,6 +558,9 @@ ${phiErrors.map(e => '・' + e).join('\n')}
 
     // 4. トラックA: XMLプロンプト生成
     const xmlPrompt = buildXmlPrompt_(requestPayload);
+    const facilityWithDept = (department && requestPayload.facility.indexOf(department) === -1)
+      ? `${requestPayload.facility} ${department}`
+      : requestPayload.facility;
 
     // キューシートへ記録
     queueSheet.appendRow([
@@ -504,7 +568,7 @@ ${phiErrors.map(e => '・' + e).join('\n')}
       nowIso,
       'XML返送済(Word生成待)',
       requestPayload.doctorName,
-      requestPayload.facility,
+      facilityWithDept,
       requestPayload.doctorEmail,
       requestPayload.procedureName,
       JSON.stringify(requestPayload),
@@ -516,9 +580,9 @@ ${phiErrors.map(e => '・' + e).join('\n')}
     const mailSubject = `【即時返信】${procedureName} 説明書プロンプトのお届け（受付ID: ${requestId}）`;
     const mailBody = 
 `${requestPayload.doctorName} 先生
-（${requestPayload.facility}）
+（${facilityWithDept}）
 
-お疲れ様です。手術説明文書作成システム事務局です。
+お疲れ様です。説明文書作成システム事務局です。
 
 「${procedureName}」の患者説明文書作成リクエストを受け付けました。
 （受付ID: ${requestId}）

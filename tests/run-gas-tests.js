@@ -24,22 +24,24 @@ const promptBuilder = require(promptBuilderPath);
 
 console.log('\x1b[36m=== 1. ホワイトリスト判定テスト ===\x1b[0m');
 const mockWhitelist = [
-  { email: 'doctor1@hospital-a.jp', doctorName: '山田 太郎', facility: '県立総合病院', enabled: true },
-  { email: 'doctor2@clinic-b.jp', doctorName: '佐藤 花子', facility: '佐藤クリニック', enabled: 'TRUE' },
-  { email: 'inactive@test.jp', doctorName: '無効 医師', facility: '休止病院', enabled: false },
-  { email: 'inactive2@test.jp', doctorName: '無効 医師2', facility: '休止病院2', enabled: 'FALSE' }
+  { email: 'doctor1@hospital-a.jp', doctorName: '山田 太郎', facility: '県立総合病院', department: '耳鼻咽喉科', enabled: true },
+  { email: 'doctor2@clinic-b.jp', doctorName: '佐藤 花子', facility: '佐藤クリニック', department: '小児耳鼻科', enabled: 'TRUE' },
+  { email: 'inactive@test.jp', doctorName: '無効 医師', facility: '休止病院', department: '耳鼻科', enabled: false },
+  { email: 'inactive2@test.jp', doctorName: '無効 医師2', facility: '休止病院2', department: '耳鼻科', enabled: 'FALSE' }
 ];
 
 // テスト1-1: 正常許可
 const res1 = promptBuilder.isWhitelistedUser_('doctor1@hospital-a.jp', mockWhitelist);
 assert(res1 !== null, 'doctor1 は許可されるべき');
 assert.strictEqual(res1.doctorName, '山田 太郎');
-console.log('  ✔ 登録メールアドレスの一致確認: PASS');
+assert.strictEqual(res1.department, '耳鼻咽喉科');
+console.log('  ✔ 登録メールアドレスの一致・診療科情報取得確認: PASS');
 
 // テスト1-2: 大文字混じり・前後に空白
 const res2 = promptBuilder.isWhitelistedUser_('  Doctor2@Clinic-B.JP  ', mockWhitelist);
 assert(res2 !== null, '大文字・空白付きでも正規化されて許可されるべき');
 assert.strictEqual(res2.facility, '佐藤クリニック');
+assert.strictEqual(res2.department, '小児耳鼻科');
 console.log('  ✔ メールアドレスの大文字・空白正規化: PASS');
 
 // テスト1-3: 未登録アドレス
@@ -113,7 +115,8 @@ assert(xmlPrompt.includes('**実施予定日**：＿＿＿＿＿＿＿＿＿＿�
 assert(xmlPrompt.includes('同意書署名欄の分離'), '署名欄分離の規約が含まれている');
 
 // 入力データの反映確認
-assert(xmlPrompt.includes('県立総合病院 耳鼻咽喉科'), '施設名が反映されている');
+assert(xmlPrompt.includes('県立総合病院'), '施設名が反映されている');
+assert(xmlPrompt.includes('診療科：耳鼻咽喉科'), '診療科が反映されている');
 assert(xmlPrompt.includes('好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS)'), '術式名が反映されている');
 assert(xmlPrompt.includes('ハナクリーン'), 'カスタム補足指示が反映されている');
 

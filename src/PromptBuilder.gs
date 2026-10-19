@@ -30,6 +30,7 @@ function isWhitelistedUser_(email, whitelistRows) {
         email: rowEmail,
         doctorName: row.doctorName || '先生',
         facility: row.facility || '貴施設',
+        department: row.department || '耳鼻咽喉科',
         notes: row.notes || ''
       };
     }
@@ -81,7 +82,7 @@ function detectPotentialPhi_(textFields) {
  */
 function buildXmlPrompt_(req) {
   const facility = req.facility || '貴院';
-  const category = req.category || '耳鼻咽喉科';
+  const department = req.department || req.category || '耳鼻咽喉科';
   const procedure = req.procedureName || '手術・処置・治療';
   const audience = req.targetAudienceLabel || '成人向け（標準的）';
   const volume = req.volumeLabel || '詳細（A4用紙2〜4枚）';
@@ -109,6 +110,7 @@ function buildXmlPrompt_(req) {
 
     <clinical_context>
         - 依頼施設：${facility}
+        - 診療科：${department}
         - 対象疾患・術式・治療名：${procedure}
         - 対象読者層：${audience}
         - 想定文書分量：${volume}${customNotes}
