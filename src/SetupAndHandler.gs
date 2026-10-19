@@ -11,12 +11,14 @@ function onOpen() {
     .addItem('1. 保管フォルダからWordファイルを紐付けてGmail下書き作成', 'createDeliveryDraftsForReadyRows')
     .addItem('2. 選択行のステータスを「送付完了」に更新', 'markSelectedRowsCompleted')
     .addSeparator()
-    .addItem('3. システム接続・フォルダ確認', 'checkSystemStatus')
+    .addItem('3. 重複ファイルの整理（最新1組のみ維持）', 'cleanUpDuplicateFiles')
+    .addItem('4. システム接続・フォルダ確認', 'checkSystemStatus')
     .addToUi();
 }
 
 /**
- * 過去に生成されたフォーム・シート・フォルダのクリーンアップ（再実行時の重複増殖防止）
+ * 過去に生成されたフォーム・シート・フォルダの完全クリーンアップ
+ * プロパティストアのIDだけでなく、名称完全一致でDrive上の既存ファイルを検索してゴミ箱へ移動（途中クラッシュ時の孤立重複も一掃）
  */
 function cleanUpOldFiles_() {
   const prop = PropertiesService.getScriptProperties();
@@ -32,6 +34,129 @@ function cleanUpOldFiles_() {
   if (oldFolderId) {
     try { DriveApp.getFolderById(oldFolderId).setTrashed(true); } catch (e) {}
   }
+
+  // 名称照合による完全クリーンアップ（前回が途中で失敗しID未保存だった場合でも重複を確実に防止）
+  trashAllFilesByName_(APP_CONFIG.FORM_TITLE);
+  trashAllFilesByName_(APP_CONFIG.SPREADSHEET_TITLE);
+  trashAllFoldersByName_(APP_CONFIG.DRIVE_FOLDER_NAME);
+}
+
+function trashAllFilesByName_(name) {
+  try {
+    const iter = DriveApp.getFilesByName(name);
+    while (iter.hasNext()) {
+      iter.next().setTrashed(true);
+    }
+  } catch (e) {
+    Logger.log(`ファイル一括クリーンアップ警告 (${name}): ${e.toString()}`);
+  }
+}
+
+function trashAllFoldersByName_(name) {
+  try {
+    const iter = DriveApp.getFoldersByName(name);
+    while (iter.hasNext()) {
+      iter.next().setTrashed(true);
+    }
+  } catch (e) {
+    Logger.log(`フォルダ一括クリーンアップ警告 (${name}): ${e.toString()}`);
+  }
+}
+
+/**
+ * 【重複整理専用関数】
+ * すでに重複作成されてしまったGoogle Drive上のフォーム・シート・フォルダを検索し、
+ * 最新の1組だけを残して古い重複ファイルをすべてゴミ箱へ移動します。
+ * （GASエディタの関数選択から本関数を選んで「実行」をクリックしてください）
+ */
+function cleanUpDuplicateFiles() {
+  Logger.log('=== 重複ファイル整理（最新1組の保持＆旧版ゴミ箱移動）開始 ===');
+  const prop = PropertiesService.getScriptProperties();
+
+  // 1. フォームの重複整理
+  const keptForm = keepLatestFileAndTrashOthers_(APP_CONFIG.FORM_TITLE);
+  if (keptForm) {
+    prop.setProperty('FORM_ID', keptForm.getId());
+    Logger.log(`【保持】フォーム: ${keptForm.getName()} (ID: ${keptForm.getId()}, 更新日時: ${keptForm.getLastUpdated()})`);
+  }
+
+  // 2. スプレッドシートの重複整理
+  const keptSs = keepLatestFileAndTrashOthers_(APP_CONFIG.SPREADSHEET_TITLE);
+  if (keptSs) {
+    prop.setProperty('SPREADSHEET_ID', keptSs.getId());
+    Logger.log(`【保持】スプレッドシート: ${keptSs.getName()} (ID: ${keptSs.getId()}, 更新日時: ${keptSs.getLastUpdated()})`);
+  }
+
+  // 3. Driveフォルダの重複整理
+  const keptFolder = keepLatestFolderAndTrashOthers_(APP_CONFIG.DRIVE_FOLDER_NAME);
+  if (keptFolder) {
+    prop.setProperty('DRIVE_FOLDER_ID', keptFolder.getId());
+    prop.setProperty('DRIVE_FOLDER_URL', keptFolder.getUrl());
+    Logger.log(`【保持】保管フォルダ: ${keptFolder.getName()} (ID: ${keptFolder.getId()}, 更新日時: ${keptFolder.getLastUpdated()})`);
+  }
+
+  Logger.log('=== 重複ファイルの整理が完了しました ===');
+}
+
+/**
+ * 同名ファイルのうち最新の1つを残して古いものをゴミ箱へ移動
+ */
+function keepLatestFileAndTrashOthers_(name) {
+  const files = [];
+  const iter = DriveApp.getFilesByName(name);
+  while (iter.hasNext()) {
+    files.push(iter.next());
+  }
+
+  if (files.length <= 1) {
+    return files[0] || null;
+  }
+
+  // 更新日時降順でソート（先頭が最新）
+  files.sort(function(a, b) {
+    return b.getLastUpdated().getTime() - a.getLastUpdated().getTime();
+  });
+  const keep = files[0];
+
+  for (let i = 1; i < files.length; i++) {
+    Logger.log(`【ゴミ箱移動】重複ファイル: ${files[i].getName()} (ID: ${files[i].getId()}, 更新日時: ${files[i].getLastUpdated()})`);
+    try {
+      files[i].setTrashed(true);
+    } catch (e) {
+      Logger.log(`ゴミ箱移動エラー: ${e.toString()}`);
+    }
+  }
+  return keep;
+}
+
+/**
+ * 同名フォルダのうち最新の1つを残して古いものをゴミ箱へ移動
+ */
+function keepLatestFolderAndTrashOthers_(name) {
+  const folders = [];
+  const iter = DriveApp.getFoldersByName(name);
+  while (iter.hasNext()) {
+    folders.push(iter.next());
+  }
+
+  if (folders.length <= 1) {
+    return folders[0] || null;
+  }
+
+  folders.sort(function(a, b) {
+    return b.getLastUpdated().getTime() - a.getLastUpdated().getTime();
+  });
+  const keep = folders[0];
+
+  for (let i = 1; i < folders.length; i++) {
+    Logger.log(`【ゴミ箱移動】重複フォルダ: ${folders[i].getName()} (ID: ${folders[i].getId()}, 更新日時: ${folders[i].getLastUpdated()})`);
+    try {
+      folders[i].setTrashed(true);
+    } catch (e) {
+      Logger.log(`ゴミ箱移動エラー: ${e.toString()}`);
+    }
+  }
+  return keep;
 }
 
 /**
@@ -40,11 +165,14 @@ function cleanUpOldFiles_() {
 function setupRequestSystem() {
   Logger.log('=== 手術説明書リクエスト受付システム セットアップ開始 ===');
   
-  // 前回実行時の旧ファイルをゴミ箱へ移動して重複を防止
+  // 前回実行時の旧ファイルをゴミ箱へ移動して重複を防止（名前検索で確実に一掃）
   cleanUpOldFiles_();
+
+  const prop = PropertiesService.getScriptProperties();
 
   // 1. Googleフォームの新規作成
   const form = FormApp.create(APP_CONFIG.FORM_TITLE);
+  prop.setProperty('FORM_ID', form.getId());
   form.setDescription(
     '本フォームは、耳鼻咽喉科・頭頸部外科の手術・処置説明文書（患者・ご家族向けインフォームド・コンセント支援資料）の作成依頼フォームです。\n\n' +
     '【利用対象】事前に登録された共同研究・パイロット協力医師限定（Googleログイン必須）\n' +
@@ -153,13 +281,17 @@ function setupRequestSystem() {
 
   // 2. 回答集計用スプレッドシートの新規作成
   const ss = SpreadsheetApp.create(APP_CONFIG.SPREADSHEET_TITLE);
+  prop.setProperty('SPREADSHEET_ID', ss.getId());
   form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
 
   // 3. Google Drive 生成Word保管フォルダの作成
   const folder = DriveApp.createFolder(APP_CONFIG.DRIVE_FOLDER_NAME);
+  prop.setProperty('DRIVE_FOLDER_ID', folder.getId());
+  prop.setProperty('DRIVE_FOLDER_URL', folder.getUrl());
 
   // 4. スプレッドシート内の管理シート構築
   setupManagementSheets_(ss, folder.getUrl());
+  prop.setProperty(APP_CONFIG.ADMIN_EMAIL_PROPERTY, Session.getEffectiveUser().getEmail());
 
   // 5. 送信時トリガーの登録（二重登録防止）
   const triggers = ScriptApp.getProjectTriggers();
@@ -172,14 +304,6 @@ function setupRequestSystem() {
     .forForm(form)
     .onFormSubmit()
     .create();
-
-  // 6. プロパティストアに保存
-  const prop = PropertiesService.getScriptProperties();
-  prop.setProperty('FORM_ID', form.getId());
-  prop.setProperty('SPREADSHEET_ID', ss.getId());
-  prop.setProperty('DRIVE_FOLDER_ID', folder.getId());
-  prop.setProperty('DRIVE_FOLDER_URL', folder.getUrl());
-  prop.setProperty(APP_CONFIG.ADMIN_EMAIL_PROPERTY, Session.getEffectiveUser().getEmail());
 
   Logger.log('=== セットアップ完了 ===');
   Logger.log('【参加者用 フォームURL】:\n' + form.getPublishedUrl());
