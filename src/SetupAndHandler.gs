@@ -644,7 +644,7 @@ function createDeliveryDraftsForReadyRows() {
   const folderId = prop.getProperty('DRIVE_FOLDER_ID');
   
   if (!ssId || !folderId) {
-    SpreadsheetApp.getUi().alert('エラー: スクリプトプロパティ（SPREADSHEET_ID / DRIVE_FOLDER_ID）が設定されていません。');
+    showUiAlertSafe_('エラー: スクリプトプロパティ（SPREADSHEET_ID / DRIVE_FOLDER_ID）が設定されていません。');
     return;
   }
 
@@ -731,7 +731,7 @@ function createDeliveryDraftsForReadyRows() {
     }
   }
 
-  SpreadsheetApp.getUi().alert(`処理完了: ${createdCount} 件のGmail返信下書きを作成しました。\nGmailの「下書き」トレイをご確認ください。`);
+  showUiAlertSafe_(`処理完了: ${createdCount} 件のGmail返信下書きを作成しました。\nGmailの「下書き」トレイをご確認ください。`);
 }
 
 /**
@@ -740,7 +740,7 @@ function createDeliveryDraftsForReadyRows() {
 function markSelectedRowsCompleted() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   if (sheet.getName() !== '依頼管理キュー') {
-    SpreadsheetApp.getUi().alert('「依頼管理キュー」シートを選択した状態で実行してください。');
+    showUiAlertSafe_('「依頼管理キュー」シートを選択した状態で実行してください。');
     return;
   }
   const selection = sheet.getSelection().getActiveRange();
@@ -753,7 +753,7 @@ function markSelectedRowsCompleted() {
       sheet.getRange(row, 3).setValue('確認済・送付完了');
     }
   }
-  SpreadsheetApp.getUi().alert(`${numRows} 行のステータスを「確認済・送付完了」に更新しました。`);
+  showUiAlertSafe_(`${numRows} 行のステータスを「確認済・送付完了」に更新しました。`);
 }
 
 /**
@@ -762,11 +762,23 @@ function markSelectedRowsCompleted() {
 function checkSystemStatus() {
   const prop = PropertiesService.getScriptProperties();
   const folderUrl = prop.getProperty('DRIVE_FOLDER_URL') || '未設定';
-  SpreadsheetApp.getUi().alert(
+  showUiAlertSafe_(
     `【システム正常】\n` +
     `バージョン: ${APP_CONFIG.APP_VERSION}\n` +
     `生成Word保管フォルダ:\n${folderUrl}`
   );
+}
+
+/**
+ * スタンドアロン実行・エディタ直接実行でもエラーにならない安全なUIアラート
+ */
+function showUiAlertSafe_(message) {
+  Logger.log(message);
+  try {
+    SpreadsheetApp.getUi().alert(message);
+  } catch (e) {
+    // UIコンテキストが存在しない環境（GASエディタ実行等）ではログ出力のみで安全に継続
+  }
 }
 
 /**
