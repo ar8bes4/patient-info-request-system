@@ -202,16 +202,24 @@ def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path
     shutil.copy2(md_path, temp_md)
 
     # convert_to_office.py の実行 (Mac/Windows両対応)
-    # まず python-docx が現在のPython環境で利用可能か確認
-    check_cmd = [sys.executable, "-c", "import docx"]
+    # まず python-docx が利用可能なPython環境を探索
+    python_bin = sys.executable
+    check_cmd = [python_bin, "-c", "import docx"]
     check_res = subprocess.run(check_cmd, capture_output=True, text=True)
     if check_res.returncode != 0:
-        raise RuntimeError(
-            "現在のPython環境に 'python-docx' がインストールされていません。\n"
-            "Word(.docx)の生成には 'pip install python-docx' が必要です。"
-        )
+        # scratch/python/.venv があればフォールバック
+        venv_py = WORKSPACE_ROOT / "scratch" / "python" / ".venv" / "bin" / "python"
+        if venv_py.is_file():
+            venv_check = subprocess.run([str(venv_py), "-c", "import docx"], capture_output=True)
+            if venv_check.returncode == 0:
+                python_bin = str(venv_py)
+        if python_bin == sys.executable:
+            raise RuntimeError(
+                "現在のPython環境に 'python-docx' がインストールされていません。\n"
+                "Word(.docx)の生成には 'pip install python-docx' が必要です。"
+            )
 
-    cmd = [sys.executable, str(CONVERT_SCRIPT), str(temp_md)]
+    cmd = [python_bin, str(CONVERT_SCRIPT), str(temp_md)]
     result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
     
     if result.returncode != 0:
@@ -236,6 +244,8 @@ def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path
 
 def main():
     parser = argparse.ArgumentParser(description="他施設向け手術説明書 ローカル生成パイプライン")
+    parser.add_argument("--process", type=Path, help="リクエストJSONファイルから起草・検品・Word生成を一括実行")
+    parser.add_argument("--json", type=str, help="リクエストJSON文字列を直接渡して一括実行")
     parser.add_argument("--prepare", type=Path, help="リクエストJSONから初期ドラフトMarkdownを生成")
     parser.add_argument("--compile", type=Path, help="MarkdownからWord(.docx)を生成")
     parser.add_argument("--request", type=Path, help="リクエストJSONファイルパス（--compile時に併用）")
@@ -259,6 +269,32 @@ def main():
         docx_path = compile_to_docx(test_draft, req, args.output_dir)
         print(f"SUCCESS: Self-test passed. Generated: {docx_path}")
         sys.exit(0)
+
+    # 一気通貫処理 (--process または --json)
+    target_req = None
+    if args.json:
+        target_req = json.loads(args.json)
+    elif args.process:
+        target_req = load_request(args.process)
+
+    if target_req:
+        req_id = target_req.get("requestId", "REQ-NEW")
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        draft_path = args.output_dir / f"{req_id}_draft.md"
+        generate_draft_markdown(target_req, draft_path)
+        print(f"✔ 1. ドラフトMarkdownを起草しました: {draft_path}")
+
+        errs = validate_markdown_strict(draft_path)
+        if errs:
+            print("❌ バリデーションに失敗しました:")
+            for e in errs:
+                print(f"  - {e}")
+            sys.exit(1)
+        print("✔ 2. 厳格バリデーション（禁止表現・署名欄・手書き欄）: 全項目クリア")
+
+        docx_path = compile_to_docx(draft_path, target_req, args.output_dir)
+        print(f"✔ 3. A4組版済みWord(.docx)を生成しました: {docx_path}")
+        return
 
     if args.prepare:
         req = load_request(args.prepare)
