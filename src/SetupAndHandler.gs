@@ -326,16 +326,21 @@ function setupRequestSystem() {
   setupManagementSheets_(ss, folder.getUrl());
   prop.setProperty(APP_CONFIG.ADMIN_EMAIL_PROPERTY, Session.getEffectiveUser().getEmail());
 
-  // 5. 送信時トリガーの登録（二重登録防止）
+  // 5. トリガーの登録（二重登録防止）
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(t => {
-    if (t.getHandlerFunction() === 'onFormSubmit') {
+    if (t.getHandlerFunction() === 'onFormSubmit' || t.getHandlerFunction() === 'onOpen') {
       ScriptApp.deleteTrigger(t);
     }
   });
   ScriptApp.newTrigger('onFormSubmit')
     .forForm(form)
     .onFormSubmit()
+    .create();
+
+  ScriptApp.newTrigger('onOpen')
+    .forSpreadsheet(ss)
+    .onOpen()
     .create();
 
   Logger.log('=== セットアップ完了 ===');
@@ -670,9 +675,19 @@ function createDeliveryDraftsForReadyRows() {
     const email = data[r][5];
     const procedure = data[r][6];
 
+    // 保管フォルダにない場合はDrive全体から受付IDでフォールバック検索
+    let targetFile = fileMap[reqId];
+    if (!targetFile && reqId) {
+      const globalSearch = DriveApp.searchFiles(`title contains '${reqId}' and trashed = false`);
+      if (globalSearch.hasNext()) {
+        targetFile = globalSearch.next();
+        Logger.log(`Drive全体検索でファイルを発見: ${targetFile.getName()}`);
+      }
+    }
+
     // Word生成待ちの行に対して、Driveに一致するファイルが存在する場合
-    if (status.indexOf('Word生成待') !== -1 && fileMap[reqId]) {
-      const file = fileMap[reqId];
+    if (status.indexOf('Word生成待') !== -1 && targetFile) {
+      const file = targetFile;
       const subject = `【完成Word納品】${procedure} 手術説明書ドラフト（受付ID: ${reqId}）`;
       const body = 
 `${docName} 先生
@@ -752,4 +767,20 @@ function checkSystemStatus() {
     `バージョン: ${APP_CONFIG.APP_VERSION}\n` +
     `生成Word保管フォルダ:\n${folderUrl}`
   );
+}
+
+/**
+ * スプレッドシート起動時のカスタムメニュー追加
+ */
+function onOpen() {
+  const ui = SpreadsheetApp.getUi();
+  ui.createMenu('🚀 説明書システム')
+    .addItem('📥 納品用Gmail下書きを一括作成', 'createDeliveryDraftsForReadyRows')
+    .addItem('📁 生成Word保管フォルダを確認', 'checkSystemStatus')
+    .addSeparator()
+    .addItem('✅ 選択した行を「送付完了」に更新', 'markSelectedRowsCompleted')
+    .addSeparator()
+    .addItem('⚙️ ホワイトリストに診療科名列を追加', 'addDepartmentColumnToWhitelist')
+    .addItem('⚙️ フォームのメール収集を「確認済み」に更新', 'updateExistingFormToVerifiedEmail')
+    .addToUi();
 }
