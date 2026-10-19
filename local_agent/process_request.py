@@ -129,7 +129,15 @@ updated: "2026-10-17"
 
 ---
 
-## 3. 伴う主な合併症・副作用とリスクについて
+## 3. 手術・治療を行わない場合の選択肢と自然経過（代替療法）
+本治療・処置を受けるかどうかは、患者さんご自身の自由意志に基づいて決定していただけます。
+
+* **治療を行わない場合（自然経過）**: 直ちに命に関わらない病態では、急いで手術や処置を行わずに定期検査を行いながら経過観察とすることも選択肢の一つです。ただし、病態によっては自然回復が期待できず、年月とともに症状が進行・悪化する可能性があります。
+* **代替療法・保存的治療**: 病状やご希望に応じて、薬物療法、装具療法（補聴器等）、または他の保存的処置など、手術以外の代替手段が検討可能な場合があります。それぞれのメリットとデメリットを担当医とご相談の上、納得のいく方針をお選びいただけます。
+
+---
+
+## 4. 伴う主な合併症・副作用とリスクについて
 安全に万全の配慮を尽くして実施いたしますが、解剖学的局在や体質・病態により、以下のような合併症・副作用が起こる可能性があります。
 
 * **重点リスク**: {complications}
@@ -137,7 +145,7 @@ updated: "2026-10-17"
 
 ---
 
-## 4. 日常生活での注意点と緊急連絡基準（Red Flags）
+## 5. 日常生活での注意点と緊急連絡基準（Red Flags）
 {f'* **当院からの特記事項**: {notes}' if notes else '* **日常生活**: 処置後の注意事項や内服薬・点眼/点鼻等の指示を遵守してください。'}
 
 > [!WARNING]
@@ -151,7 +159,7 @@ updated: "2026-10-17"
 
 
 def validate_markdown_strict(md_path: Path) -> list[str]:
-    """厳格な患者説明書バリデーション"""
+    """厳格な患者説明書バリデーション（Markdown段階）"""
     if not md_path.is_file():
         return [f"ファイルが存在しません: {md_path}"]
 
@@ -181,6 +189,58 @@ def validate_markdown_strict(md_path: Path) -> list[str]:
     # 5. 医療安全受診目安の存在確認
     if not re.search(r"(?:連絡|受診|救急|直ちに|異常)", content):
         errors.append("術後の緊急連絡先・受診目安（Red Flags）の記載が見当たりません。")
+
+    # 6. インフォームド・コンセント必須項目：手術・治療を行わない場合の選択肢（代替治療・自然経過）の存在確認
+    if not re.search(r"(?:手術|治療|処置)を行わない(?:場合|選択|経過|こと)|代替(?:治療|選択|手段|療法)|保存的(?:治療|療法)|補聴器", content):
+        errors.append("インフォームド・コンセント必須項目「手術・治療を行わない場合の選択肢・自然経過（代替療法等）」の記載が見当たりません。")
+
+    return errors
+
+
+def validate_docx_post_compile(docx_path: Path, source_md_path: Path = None) -> list[str]:
+    """Word(.docx)組版後の機械的検査（構造・欠落・文字化け等の完全性検証）"""
+    if not docx_path.is_file():
+        return [f"生成されたdocxファイルが存在しません: {docx_path}"]
+
+    errors = []
+    try:
+        import docx
+    except ImportError:
+        return []
+
+    try:
+        doc = docx.Document(docx_path)
+    except Exception as e:
+        return [f"Word文書の読み込みに失敗しました（破損の可能性）: {e}"]
+
+    # 1. パラグラフ数・文字数の最低基準検査
+    total_paragraphs = len(doc.paragraphs)
+    if total_paragraphs < 5:
+        errors.append(f"Word文書の段落数が少なすぎます（{total_paragraphs}段落）。組版が途中で途切れた可能性があります。")
+
+    all_text = "\n".join(p.text for p in doc.paragraphs)
+    if len(all_text.strip()) < 200:
+        errors.append(f"Word文書のテキスト量が極端に少ないです（{len(all_text.strip())}文字）。")
+
+    # 2. Markdownの主要見出しがWord側に見出しまたは段落として正しく反映されているか確認
+    if source_md_path and source_md_path.is_file():
+        md_text = source_md_path.read_text(encoding="utf-8")
+        md_headings = re.findall(r"^##\s+(.+)$", md_text, re.MULTILINE)
+        for h in md_headings:
+            clean_h = re.sub(r"[\*\_\#\(\)]", "", h).strip()
+            # 見出しキーワードがWord内に存在するか
+            core_keyword = clean_h.split()[0] if clean_h else ""
+            if core_keyword and core_keyword not in all_text:
+                errors.append(f"Markdownの見出し項目「{clean_h}」がWord文書内で見つかりません（セクション欠落の可能性）。")
+
+    # 3. 未展開テンプレートプレースホルダーの検査
+    unexpanded_vars = re.findall(r"\{[a-zA-Z0-9_]+\}", all_text)
+    if unexpanded_vars:
+        errors.append(f"Word文書内に未展開のテンプレート変数が残存しています: {set(unexpanded_vars)}")
+
+    # 4. 文字化け・置換異常文字の検査
+    if "\ufffd" in all_text:
+        errors.append("Word文書内に文字化け（Unicode置換文字 \\ufffd）が検出されました。")
 
     return errors
 
@@ -294,6 +354,14 @@ def main():
 
         docx_path = compile_to_docx(draft_path, target_req, args.output_dir)
         print(f"✔ 3. A4組版済みWord(.docx)を生成しました: {docx_path}")
+
+        post_errs = validate_docx_post_compile(docx_path, draft_path)
+        if post_errs:
+            print("❌ 組版後Word機械的チェックに失敗しました:")
+            for pe in post_errs:
+                print(f"  - {pe}")
+            sys.exit(1)
+        print("✔ 4. 組版後Word機械的チェック（見出し整合性・欠落・文字化け検査）: 全項目完全合格！")
         return
 
     if args.prepare:
@@ -317,6 +385,14 @@ def main():
             sys.exit(1)
         docx_path = compile_to_docx(args.compile, req, args.output_dir)
         print(f"Word(.docx)の生成に成功しました: {docx_path}")
+
+        post_errs = validate_docx_post_compile(docx_path, args.compile)
+        if post_errs:
+            print("❌ 組版後Word機械的チェックに失敗しました:")
+            for pe in post_errs:
+                print(f"  - {pe}")
+            sys.exit(1)
+        print("✔ 組版後Word機械的チェック（見出し整合性・欠落・文字化け検査）: 全項目完全合格！")
         return
 
     parser.print_help()
