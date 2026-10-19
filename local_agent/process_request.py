@@ -62,13 +62,21 @@ def generate_draft_markdown(request_data: dict, output_path: Path) -> Path:
     req_id = request_data.get("requestId", "REQ-UNKNOWN")
     facility = request_data.get("facility", "依頼施設")
     doctor_name = request_data.get("doctorName", "担当医")
-    procedure = request_data.get("procedureName", "手術・処置")
-    anesthesia = request_data.get("anesthesia", "全身麻酔")
-    stay = request_data.get("stayDuration", "主治医と相談")
-    wound = request_data.get("woundCare", "当院プロトコルに準拠")
-    bathing = request_data.get("bathingRule", "主治医指示に準拠")
-    precautions = request_data.get("postopPrecautions", "特記事項なし")
-    complications = request_data.get("complications", "出血、創部感染など")
+    procedure = request_data.get("procedureName", "説明文書")
+
+    # 汎用プロトコルとリスク情報
+    treatment_protocol = request_data.get("treatmentProtocol", "")
+    if not treatment_protocol:
+        # 旧形式フォールバック
+        parts = []
+        if request_data.get("anesthesia"): parts.append(f"麻酔方式: {request_data.get('anesthesia')}")
+        if request_data.get("stayDuration"): parts.append(f"入院期間目安: {request_data.get('stayDuration')}")
+        if request_data.get("woundCare"): parts.append(f"創部・処置仕様: {request_data.get('woundCare')}")
+        if request_data.get("bathingRule"): parts.append(f"入浴・生活目安: {request_data.get('bathingRule')}")
+        if request_data.get("postopPrecautions"): parts.append(f"注意事項: {request_data.get('postopPrecautions')}")
+        treatment_protocol = "、".join(parts) or "貴院の標準的運用プロトコルに準拠"
+
+    complications = request_data.get("complications", "一般的な偶発症・合併症・副作用（出血、感染、アレルギー等）")
     notes = request_data.get("customNotes", "")
 
     # 類似原本があるか確認
@@ -76,6 +84,11 @@ def generate_draft_markdown(request_data: dict, output_path: Path) -> Path:
     source_ref = f"依頼施設プロトコル（{facility}）"
     if similar_src:
         source_ref += f" ＋ 院内既存原本({similar_src.name})を参考"
+
+    # 手術か非手術か判定してラベル切り替え
+    is_surgery = any(kw in procedure for kw in ["手術", "摘出", "切除", "形成", "挿入", "穿孔", "排膿"])
+    date_label = "**手術日**" if is_surgery else "**実施予定日**"
+    site_label = "**術側**" if is_surgery else "**部位・対象（該当時）**"
 
     content = f"""---
 title: "{procedure} のご説明"
@@ -90,45 +103,42 @@ updated: "2026-10-17"
 
 # 🏥 {procedure} のご説明
 
-**手術日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**術側**：＿＿＿＿＿＿＿＿＿＿＿＿
+{date_label}：＿＿＿＿＿＿＿＿＿＿＿＿　　　　{site_label}：＿＿＿＿＿＿＿＿＿＿＿＿
 
 > [!IMPORTANT]
 > **【要医師確認ドラフト（{facility} 提供版）】**
-> 本説明書はAI支援により起草された試作版です。貴院のクリニカルパスおよび担当医による最終確認（Human Check）を経てから患者様へご説明・ご交付ください。
+> 本説明書はAI支援により起草された試作版です。貴院の運用指針および担当医による最終確認（Human Check）を経てから患者様へご説明・ご交付ください。
 
-この説明書は、{procedure} を受けられる患者さんとご家族に対し、手術の目的、内容、予定される経過、および合併症について分かりやすくご説明するためのものです。
-
----
-
-## 1. 疾患と手術の目的について
-* **病態と手術の必要性**: 病変を適切に処置し、症状の改善および進行・再発の予防を目指します。
-* **期待される効果**: 呼吸や通気の改善、病変の切除など、患者さんのQOL（生活の質）向上を図ります。
+この説明書は、{procedure} を受けられる患者さんとご家族に対し、目的、治療・処置内容、予定される経過、およびリスク・合併症について分かりやすくご説明するためのものです。
 
 ---
 
-## 2. 手術および入院の予定（{facility} プロトコル）
-* **麻酔方式**: {anesthesia} で行います。
-* **標準的な入院期間**: {stay} を予定しています。
-* **創部および縫合の仕様**: {wound}
-* **洗髪・シャワー・入浴の目安**: {bathing}
+## 1. 病態と治療・処置の目的について
+* **病態と治療の必要性**: 症状の原因となっている病変や機能障害に対し、適切な医療処置を行うことで病態の改善および進行・再発の予防を目指します。
+* **期待される効果**: 症状の緩和、病変の制御、日常生活におけるQOL（生活の質）向上を図ります。
 
 ---
 
-## 3. 手術に伴う主な合併症とリスクについて
-細心の注意を払って手術を行いますが、解剖学的な位置関係により以下のような合併症が稀に起こる可能性があります。
+## 2. 治療・処置の予定と実施仕様（{facility} プロトコル）
+* **治療方針・運用目安**: {treatment_protocol}
+* **療養上の注意**: 医師・看護師の指示に従い、処置部位の清潔保持や指定された安静度を守ってお過ごしください。
+
+---
+
+## 3. 伴う主な合併症・副作用とリスクについて
+安全に万全の配慮を尽くして実施いたしますが、解剖学的局在や体質・病態により、以下のような合併症・副作用が起こる可能性があります。
 
 * **重点リスク**: {complications}
-* **一般的な偶発症**: 創部出血（血腫）、局所感染、麻酔に伴うアレルギーや気道刺激など。
+* **一般的な偶発症・有害事象**: 局所の出血や腫脹、創部・穿刺部感染、薬剤に伴うアレルギー反応など。
 
 ---
 
-## 4. 術後の日常生活での注意点と緊急連絡先
-* **特に守っていただくこと**: {precautions}
-{f'* **当院からの補足事項**: {notes}' if notes else ''}
+## 4. 日常生活での注意点と緊急連絡基準（Red Flags）
+{f'* **当院からの特記事項**: {notes}' if notes else '* **日常生活**: 処置後の注意事項や内服薬・点眼/点鼻等の指示を遵守してください。'}
 
 > [!WARNING]
 > **すぐに病院へ連絡すべき症状（Red Flags）**
-> 術後に「止まらない多量の出血」「激しい痛み」「38℃以上の高熱」「呼吸苦」などの異常を認めた場合は、我慢せず直ちに当院までご連絡ください。
+> 処置・治療後に「止まらない多量の出血」「激しい痛み」「38℃以上の高熱」「呼吸苦」「急激な腫れ」などの異常を認めた場合は、我慢せず直ちに当院までご連絡ください。
 > **連絡先電話番号**: ＿＿＿＿＿＿＿＿＿＿＿＿（代表）
 """
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -161,8 +171,8 @@ def validate_markdown_strict(md_path: Path) -> list[str]:
             errors.append(f"説明書マスターに署名欄が含まれています（署名欄は院内同意書で一元管理するため削除してください）: {matches}")
 
     # 4. 手書きメタデータ欄の存在確認
-    if "**手術日**：" not in content:
-        errors.append("1ページ目冒頭の必須手書き記入欄（**手術日**：...）が見当たりません。")
+    if not re.search(r"\*\*(?:手術日|実施予定日)\*\*：", content):
+        errors.append("1ページ目冒頭の必須手書き記入欄（**手術日**：または**実施予定日**：...）が見当たりません。")
 
     # 5. 医療安全受診目安の存在確認
     if not re.search(r"(?:連絡|受診|救急|直ちに|異常)", content):

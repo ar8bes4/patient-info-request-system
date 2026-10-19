@@ -40,12 +40,25 @@ def test_pipeline():
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
         
-        # 2-1: 正常ドラフトのバリデーション通過確認
+        # 2-1: 正常ドラフトのバリデーション通過確認（手術）
         clean_md = tmp_path / "clean.md"
         process_request.generate_draft_markdown(req, clean_md)
         clean_errors = process_request.validate_markdown_strict(clean_md)
         assert len(clean_errors) == 0, f"正常ドラフトでバリデーションエラーが発生しました: {clean_errors}"
-        print("  ✔ 正常ドラフトのバリデーション通過: PASS")
+        print("  ✔ 正常ドラフト（手術）のバリデーション通過: PASS")
+
+        # 2-1b: 正常ドラフト（非手術・薬物療法: デュピクセント導入説明）のバリデーション通過確認
+        non_surg_req = dict(req)
+        non_surg_req["procedureName"] = "難治性副鼻腔炎に対するデュピクセント導入説明"
+        non_surg_req["treatmentProtocol"] = "外来通院での自己注射導入（初回2本、以後2週に1回1本皮下投与）"
+        non_surg_req["complications"] = "注射部位反応（発赤・腫れ）、結膜炎、アレルギー反応"
+        non_surg_md = tmp_path / "non_surg.md"
+        process_request.generate_draft_markdown(non_surg_req, non_surg_md)
+        non_surg_errors = process_request.validate_markdown_strict(non_surg_md)
+        assert len(non_surg_errors) == 0, f"非手術ドラフトでバリデーションエラー: {non_surg_errors}"
+        non_surg_content = non_surg_md.read_text(encoding="utf-8")
+        assert "**実施予定日**：" in non_surg_content, "非手術では実施予定日ラベルが使われるべき"
+        print("  ✔ 正常ドラフト（非手術・薬物療法/検査）のバリデーション通過: PASS")
 
         # 2-2: 主観的安心表現混入の遮断確認
         bad_md1 = tmp_path / "bad_reassurance.md"

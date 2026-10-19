@@ -187,7 +187,7 @@ function setupRequestSystem() {
   form.setCollectEmail(true);
   form.setShowLinkToRespondAgain(false);
 
-  // 設問1: 対象術式・疾患名（主要14術式または自由記述）
+  // 設問1: 対象術式・処置・疾患名（主要14術式または自由記述）
   const procItem = form.addListItem();
   procItem.setTitle('対象術式・処置・疾患名')
     .setHelpText('リストから選択してください。「その他」の場合は次の自由記述欄に入力してください。')
@@ -196,62 +196,38 @@ function setupRequestSystem() {
 
   // 設問2: 自由記述術式名（その他の場合）
   form.addTextItem()
-    .setTitle('【上記でその他を選択した場合】具体的な術式・疾患名')
-    .setHelpText('例：耳下腺腫瘍摘出術（浅葉切除）、甲状腺片葉切除術 など')
+    .setTitle('【上記でその他を選択した場合】具体的な術式・疾患・治療名')
+    .setHelpText('例：耳下腺腫瘍摘出術（浅葉切除）、甲状腺片葉切除術、舌癌化学放射線療法 など')
     .setRequired(false);
 
-  // 設問6: 対象読者層
+  // 設問3: 対象読者層
   const audItem = form.addMultipleChoiceItem();
   audItem.setTitle('対象読者層（想定する説明レベル）')
     .setChoiceValues(APP_CONFIG.AUDIENCES.map(a => a.label))
     .setRequired(true);
 
-  // 設問7: 想定文書分量
+  // 設問4: 想定文書分量
   const volItem = form.addMultipleChoiceItem();
   volItem.setTitle('想定文書分量')
     .setChoiceValues(APP_CONFIG.VOLUMES.map(v => v.label))
     .setRequired(true);
 
-  // 設問8: 予定麻酔方式
-  form.addMultipleChoiceItem()
-    .setTitle('施設標準の麻酔方式')
-    .setChoiceValues(APP_CONFIG.ANESTHESIA_TYPES)
-    .setRequired(true);
-
-  // 設問9: 入院期間の標準目安
-  form.addTextItem()
-    .setTitle('貴院での標準入院期間・滞在目安')
-    .setHelpText('例：3泊4日（前日入院、術後2日目退院）、日帰り手術、約1週間 など')
-    .setRequired(true);
-
-  // 設問10: 創部・縫合・パッキング仕様
+  // 設問5: 貴院での治療方針・入院通院・運用上の仕様（任意）
   form.addParagraphTextItem()
-    .setTitle('創部・縫合・鼻腔パッキング等の仕様')
-    .setHelpText('例：溶ける糸で縫合するため抜糸原則不要・防水テープ保護、術後鼻腔内に止血スポンジ留置（翌日抜去）など、貴院のクリニカルパス仕様をご記入ください。')
-    .setRequired(true);
-
-  // 設問11: シャワー・入浴・生活解禁の目安
-  form.addTextItem()
-    .setTitle('洗髪・シャワー・入浴解禁の標準目安')
-    .setHelpText('例：術翌日から首から下シャワー可、抜糸後から入浴可、退院翌日から洗髪可 など')
-    .setRequired(true);
-
-  // 設問12: 重点説明したい合併症・解剖学的リスク
-  form.addParagraphTextItem()
-    .setTitle('特に重点説明したい合併症・解剖学的特異性・偶発症')
-    .setHelpText('例：副神経麻痺（後頸部）、顔面神経麻痺（耳下腺・耳科）、反回神経麻痺（甲状腺）、目の腫れ・複視・髄液漏（副鼻腔）、術後出血 など')
-    .setRequired(true);
-
-  // 設問13: 貴院特有の追加注意事項・連絡基準（任意）
-  form.addParagraphTextItem()
-    .setTitle('貴院特有の注意事項・退院後指導・夜間緊急連絡基準（任意）')
-    .setHelpText('例：術後1ヶ月間は強く鼻をかまないこと、ハナクリーン鼻洗浄の徹底、38度以上の発熱や多量出血時は夜間救急へ連絡 など')
+    .setTitle('貴院での治療方針・入院通院・運用上の留意事項（任意）')
+    .setHelpText('例：外来通院での投与、3泊4日の入院、局所麻酔/全身麻酔、処置後の安静や生活制限、貴院独自プロトコルなど、反映したい仕様があればご記入ください（空欄の場合は標準的内容で作成します）。')
     .setRequired(false);
 
-  // 設問14: PHI（個人健康情報）非含有の確認チェック
+  // 設問6: 特に重点説明したいリスク・副作用・合併症（任意）
+  form.addParagraphTextItem()
+    .setTitle('特に重点説明したいリスク・副作用・合併症（任意）')
+    .setHelpText('例：アナフィラキシー、皮疹、出血、神経麻痺、感染、再発、後遺症など、患者さんへ特に強調して伝えたいリスクがあればご記入ください。')
+    .setRequired(false);
+
+  // 設問7: PHI（個人健康情報）非含有の確認チェック
   form.addCheckboxItem()
     .setTitle('【重要確認】個人健康情報（PHI）の除外同意')
-    .setHelpText('本フォームに特定の患者氏名、カルテ番号、生年月日、特定の手術予定日を含めていないことを確認しました。')
+    .setHelpText('本フォームに特定の患者氏名、カルテ番号、生年月日、特定の手術・受診予定日を含めていないことを確認しました。')
     .setChoiceValues(['上記を遵守し、個人情報を含まない定型説明文書として作成を依頼します'])
     .setRequired(true);
 
@@ -386,27 +362,19 @@ function onFormSubmit(e) {
     let customProcedure = '';
     let audience = '';
     let volume = '';
-    let anesthesia = '';
-    let stayDuration = '';
-    let woundCare = '';
-    let bathingRule = '';
+    let treatmentProtocol = '';
     let complications = '';
-    let customNotes = '';
 
     for (let i = 0; i < itemResponses.length; i++) {
       const title = itemResponses[i].getItem().getTitle();
       const val = itemResponses[i].getResponse();
 
       if (title.indexOf('対象術式・処置・疾患名') !== -1) procedureSelection = val;
-      else if (title.indexOf('具体的な術式・疾患名') !== -1) customProcedure = val;
+      else if (title.indexOf('具体的な術式・疾患') !== -1) customProcedure = val;
       else if (title.indexOf('対象読者層') !== -1) audience = val;
       else if (title.indexOf('想定文書分量') !== -1) volume = val;
-      else if (title.indexOf('麻酔方式') !== -1) anesthesia = val;
-      else if (title.indexOf('標準入院期間') !== -1) stayDuration = val;
-      else if (title.indexOf('創部・縫合') !== -1) woundCare = val;
-      else if (title.indexOf('洗髪・シャワー') !== -1) bathingRule = val;
-      else if (title.indexOf('重点説明したい合併症') !== -1) complications = val;
-      else if (title.indexOf('特有の注意事項') !== -1) customNotes = val;
+      else if (title.indexOf('治療方針・入院通院') !== -1) treatmentProtocol = val;
+      else if (title.indexOf('重点説明したいリスク') !== -1 || title.indexOf('重点説明したい合併症') !== -1) complications = val;
     }
 
     const procedureName = (procedureSelection.indexOf('その他') !== -1 && customProcedure)
@@ -421,10 +389,10 @@ function onFormSubmit(e) {
 
       GmailApp.sendEmail(
         respondentEmail,
-        '【ご案内】手術説明文書作成システム 利用権限について',
+        '【ご案内】説明文書作成システム 利用権限について',
         `${doctorName || '先生'}
 
-お世話になっております。手術説明文書作成システム事務局です。
+お世話になっております。説明文書作成システム事務局です。
 
 このたびは作成リクエストをお送りいただき誠にありがとうございます。
 大変恐縮ながら、現在本システムは「事前登録いただいた共同研究・パイロット協力施設」に限定して稼働しております。
@@ -433,7 +401,7 @@ function onFormSubmit(e) {
 ご利用をご希望の場合は、当事務局（${getAdminEmail_()}）まで利用申請をお願い申し上げます。
 
 --------------------------------------------------
-手術説明文書作成システム 事務局
+説明文書作成システム 事務局
 --------------------------------------------------`
       );
       return;
@@ -441,7 +409,7 @@ function onFormSubmit(e) {
 
     // 2. PHIフィルタ検査
     const phiErrors = detectPotentialPhi_([
-      facility, doctorName, customProcedure, woundCare, bathingRule, complications, customNotes
+      facility, doctorName, customProcedure, treatmentProtocol, complications
     ]);
 
     if (phiErrors.length > 0) {
@@ -453,11 +421,11 @@ function onFormSubmit(e) {
 
       GmailApp.sendEmail(
         respondentEmail,
-        `【要確認】手術説明書リクエスト受付保留のご連絡（${requestId}）`,
+        `【要確認】説明書リクエスト受付保留のご連絡（${requestId}）`,
         `${authUser.doctorName} 先生
 （${authUser.facility}）
 
-お世話になっております。手術説明書作成システム事務局です。
+お世話になっております。説明書作成システム事務局です。
 
 リクエスト（受付ID: ${requestId}）を受領いたしましたが、ご入力内容の中に「個人健康情報（特定の日付、氏名、ID等）」と推測される記載が検知されたため、医療安全ルールに基づき自動処理を一時保留といたしました。
 
@@ -467,7 +435,7 @@ ${phiErrors.map(e => '・' + e).join('\n')}
 恐れ入りますが、患者固有情報を除外した一般的な定型説明文書として、再度フォームよりご送信いただきますようお願い申し上げます。
 
 --------------------------------------------------
-手術説明文書作成システム 事務局
+説明文書作成システム 事務局
 --------------------------------------------------`
       );
       return;
@@ -484,12 +452,8 @@ ${phiErrors.map(e => '・' + e).join('\n')}
       procedureName: procedureName,
       targetAudienceLabel: audience,
       volumeLabel: volume,
-      anesthesia: anesthesia,
-      stayDuration: stayDuration,
-      woundCare: woundCare,
-      bathingRule: bathingRule,
+      treatmentProtocol: treatmentProtocol,
       complications: complications,
-      customNotes: customNotes,
       phiConsent: true
     };
 

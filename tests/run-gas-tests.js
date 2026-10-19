@@ -101,15 +101,15 @@ const xmlPrompt = promptBuilder.buildXmlPrompt_(sampleRequest);
 assert(xmlPrompt.includes('<prompt_architecture>'), '<prompt_architecture> が存在する');
 assert(xmlPrompt.includes('<role>'), '<role> が存在する');
 assert(xmlPrompt.includes('<clinical_context>'), '<clinical_context> が存在する');
-assert(xmlPrompt.includes('<facility_protocol>'), '<facility_protocol> が存在する');
-assert(xmlPrompt.includes('<safety_and_anatomical_risks>'), '<safety_and_anatomical_risks> が存在する');
+assert(xmlPrompt.includes('<treatment_and_care_protocol>'), '<treatment_and_care_protocol> が存在する');
+assert(xmlPrompt.includes('<safety_and_clinical_risks>'), '<safety_and_clinical_risks> が存在する');
 assert(xmlPrompt.includes('<constraints>'), '<constraints> が存在する');
 assert(xmlPrompt.includes('<output_format>'), '<output_format> が存在する');
 
 // 臨床規約項目の含有確認
 assert(xmlPrompt.includes('主観的安心表現の厳格排除'), '安心表現の禁止規約が含まれている');
-assert(xmlPrompt.includes('解剖学的局在・希少性の考慮'), '解剖学的局在の特異性規約が含まれている');
-assert(xmlPrompt.includes('**手術日**：＿＿＿＿＿＿＿＿＿＿＿＿'), '1ページ目手書き記入欄の規約が含まれている');
+assert(xmlPrompt.includes('解剖学的局在・病態の個別性の考慮'), '解剖学的局在の個別性規約が含まれている');
+assert(xmlPrompt.includes('**実施予定日**：＿＿＿＿＿＿＿＿＿＿＿＿'), '1ページ目手書き記入欄の規約が含まれている');
 assert(xmlPrompt.includes('同意書署名欄の分離'), '署名欄分離の規約が含まれている');
 
 // 入力データの反映確認

@@ -82,56 +82,61 @@ function detectPotentialPhi_(textFields) {
 function buildXmlPrompt_(req) {
   const facility = req.facility || '貴院';
   const category = req.category || '耳鼻咽喉科';
-  const procedure = req.procedureName || '手術・処置';
+  const procedure = req.procedureName || '手術・処置・治療';
   const audience = req.targetAudienceLabel || '成人向け（標準的）';
   const volume = req.volumeLabel || '標準的（A4用紙2〜3枚・詳細）';
-  const anesthesia = req.anesthesia || '全身麻酔';
-  const stay = req.stayDuration || '主治医と相談';
-  const wound = req.woundCare || '当院標準プロトコルに準拠';
-  const bathing = req.bathingRule || '主治医・病棟指示に準拠';
-  const precautions = req.postopPrecautions || '特記事項なし';
-  const complications = req.complications || '一般的な手術合併症（出血、感染等）';
+
+  // 治療方針・運用仕様の集約（新形式 treatmentProtocol または旧形式のフォールバック）
+  let protocolInfo = req.treatmentProtocol || '';
+  if (!protocolInfo) {
+    const legacyParts = [];
+    if (req.anesthesia) legacyParts.push(`予定麻酔方式: ${req.anesthesia}`);
+    if (req.stayDuration) legacyParts.push(`入院期間目安: ${req.stayDuration}`);
+    if (req.woundCare) legacyParts.push(`創部・処置仕様: ${req.woundCare}`);
+    if (req.bathingRule) legacyParts.push(`入浴・生活目安: ${req.bathingRule}`);
+    if (req.postopPrecautions) legacyParts.push(`注意事項: ${req.postopPrecautions}`);
+    protocolInfo = legacyParts.join('、') || '貴院の標準的運用プロトコルに準拠';
+  }
+
+  const complications = req.complications || '一般的な偶発症・合併症・副作用（出血、感染、アレルギー等）';
   const customNotes = req.customNotes ? `\n        - 依頼施設特有の補足指示：${req.customNotes}` : '';
 
   return `<prompt_architecture>
     <role>
         あなたは耳鼻咽喉科・頭頸部外科の熟練専門医であり、患者・家族へのインフォームド・コンセント（説明と同意）を円滑にする医療説明文書作成のプロフェッショナルです。
-        最新の臨床医学的知見に基づき、難しい医学用語を平易かつ誠実に解説し、患者さんが安心して自己決定できるように配慮します。
+        手術・処置のみならず、薬物療法（生物学的製剤等）、放射線治療、検査、紹介方針説明など、あらゆる臨床説明文書において、最新の臨床医学的知見に基づき、難しい医学用語を平易かつ誠実に解説し、患者さんが安心して自己決定できるように配慮します。
     </role>
 
     <clinical_context>
         - 依頼施設：${facility}
-        - 対象疾患・術式：${procedure}
+        - 対象疾患・術式・治療名：${procedure}
         - 対象読者層：${audience}
         - 想定文書分量：${volume}${customNotes}
     </clinical_context>
 
-    <facility_protocol>
-        - 予定される麻酔方式：${anesthesia}
-        - 入院期間の標準目安：${stay}
-        - 創部・縫合・パッキング仕様：${wound}
-        - 洗髪・シャワー・入浴・生活解禁目安：${bathing}
-        - 術後特に厳守すべき注意事項：${precautions}
-    </facility_protocol>
+    <treatment_and_care_protocol>
+        - 治療方針・入院通院・運用仕様：${protocolInfo}
+        - 患者指導・生活上の留意事項：病態や処置内容に応じ、安静度、処置部位のケア、定期通院等の重要ポイントを分かりやすく記載すること。
+    </treatment_and_care_protocol>
 
-    <safety_and_anatomical_risks>
-        - 重点説明すべき解剖学的特異性・合併症リスク：${complications}
-        - 緊急受診・夜間連絡の目安（Red Flags）：大量出血、強い呼吸苦、激しい頭痛・創部痛、高熱、視力・意識変化など「すぐに病院へ連絡すべき具体的徴候」を明瞭に提示すること。
-    </safety_and_anatomical_risks>
+    <safety_and_clinical_risks>
+        - 重点説明すべきリスク・副作用・合併症：${complications}
+        - 緊急受診・夜間連絡の目安（Red Flags）：大量出血、強い呼吸苦、激しい頭痛・創部痛、アナフィラキシー徴候、高熱、視力・意識変化など「すぐに病院へ連絡すべき具体的徴候」を明瞭に提示すること。
+    </safety_and_clinical_risks>
 
     <constraints>
 # 患者説明文書 厳格執筆規約（Academic and Clinical Tone Policy）
 
 1. 主観的安心表現の厳格排除（Prohibition of False Reassurance）：
-   - 「安心して受けていただける」「心配ありません」「安全な手術です」「危険性ゼロ」「100%安全」といった過度な安心感を印象づけるフレーズは、偶発症発生時の過小説明リスク（医療安全・法医学的リスク）となるため固く禁じます。
-   - 低侵襲であっても不確実性や偶発症を伴う医療行為であることを前提に、客観的事実として淡々と記述してください。
+   - 「安心して受けていただける」「心配ありません」「安全な治療です」「危険性ゼロ」「100%安全」といった過度な安心感を印象づけるフレーズは、偶発症発生時の過小説明リスク（医療安全・法医学的リスク）となるため固く禁じます。
+   - 低侵襲であっても不確実性や副作用・偶発症を伴う医療行為であることを前提に、客観的事実として淡々と記述してください。
 
-2. 解剖学的局在・希少性の考慮（Anatomical Site Specificity）：
-   - 疾患全体の一般的頻度と、当該局在における希少性や特殊性（例：後頸部深部の副神経損傷リスク、頭蓋底・内頸動脈近接リスクなど）を混同せず、「よくある病気」「一般的な手術」と安易に一括りにしないでください。
+2. 解剖学的局在・病態の個別性の考慮：
+   - 疾患全体の一般的頻度と、当該局在・病態における特殊性（例：重要神経近接、アレルギー既往等）を混同せず、「よくある病気」「一般的な治療」と安易に一括りにしないでください。
 
 3. 1ページ目冒頭の手書き記入欄の配置：
    - 表題（# 見出し）の直下に、外来・病棟現場で医師がその場で確定記入できるよう、以下の下線付き1行横並び記入欄を配置してください。
-   **手術日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**術側**：＿＿＿＿＿＿＿＿＿＿＿＿
+   **実施予定日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**部位・術側（該当時）**：＿＿＿＿＿＿＿＿＿＿＿＿
 
 4. 説明文書マスターと同意書署名欄の分離（署名欄の削除）：
    - 院内共通の電子カルテ同意書様式との二重管理・重複を防止するため、文書末尾に「医師説明欄・患者同意署名欄」は作成しないでください。
@@ -155,7 +160,7 @@ updated: "2026-10-17"
 ---
 
 # 🏥 ${procedure} のご説明
-**手術日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**術側**：＿＿＿＿＿＿＿＿＿＿＿＿
+**実施予定日**：＿＿＿＿＿＿＿＿＿＿＿＿　　　　**部位・術側（該当時）**：＿＿＿＿＿＿＿＿＿＿＿＿
 
 > [!IMPORTANT]
 > **【要医師確認ドラフト（${facility} 提供版）】**

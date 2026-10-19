@@ -10,6 +10,7 @@
   "targetAudienceLabel": "成人向け（標準的）",
   "volume": "standard",
   "volumeLabel": "標準的（A4用紙2〜3枚・詳細）",
+  "treatmentProtocol": "全身麻酔、3泊4日（手術前日入院、術後2日目退院）、体内で自然に吸収される止血綿留置（抜去不要）、術翌日から首から下シャワー可",
   "anesthesia": "全身麻酔",
   "stayDuration": "3泊4日（手術前日入院、術後2日目退院）",
   "woundCare": "体内で自然に吸収される止血用ハイドロゲル綿を留置（抜去不要）、鼻腔外側の創部はなし",
