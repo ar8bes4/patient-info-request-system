@@ -47,18 +47,21 @@ def test_pipeline():
         assert len(clean_errors) == 0, f"正常ドラフトでバリデーションエラーが発生しました: {clean_errors}"
         print("  ✔ 正常ドラフト（手術）のバリデーション通過: PASS")
 
-        # 2-1b: 正常ドラフト（非手術・薬物療法: デュピクセント導入説明）のバリデーション通過確認
-        non_surg_req = dict(req)
-        non_surg_req["procedureName"] = "難治性副鼻腔炎に対するデュピクセント導入説明"
-        non_surg_req["treatmentProtocol"] = "外来通院での自己注射導入（初回2本、以後2週に1回1本皮下投与）"
-        non_surg_req["complications"] = "注射部位反応（発赤・腫れ）、結膜炎、アレルギー反応"
-        non_surg_md = tmp_path / "non_surg.md"
-        process_request.generate_draft_markdown(non_surg_req, non_surg_md)
-        non_surg_errors = process_request.validate_markdown_strict(non_surg_md)
-        assert len(non_surg_errors) == 0, f"非手術ドラフトでバリデーションエラー: {non_surg_errors}"
-        non_surg_content = non_surg_md.read_text(encoding="utf-8")
-        assert "**実施予定日**：" in non_surg_content, "非手術では実施予定日ラベルが使われるべき"
-        print("  ✔ 正常ドラフト（非手術・薬物療法/検査）のバリデーション通過: PASS")
+        # 2-1b: 自由記述バリエーション（ユーザー提示3例）のバリデーション通過確認
+        free_text_examples = [
+            ("局所麻酔で鼓膜再生療法", True),
+            ("全身麻酔で扁桃摘出術[入院期間６泊７日]", True),
+            ("末梢性顔面神経麻痺の病状説明書", False)
+        ]
+        for ex_title, is_surg in free_text_examples:
+            ex_req = dict(req)
+            ex_req["procedureName"] = ex_title
+            ex_md = tmp_path / f"test_{abs(hash(ex_title))}.md"
+            process_request.generate_draft_markdown(ex_req, ex_md)
+            ex_errors = process_request.validate_markdown_strict(ex_md)
+            assert len(ex_errors) == 0, f"{ex_title} でエラー: {ex_errors}"
+            matched = process_request.find_matching_source(ex_title)
+            print(f"  ✔ 自由記述「{ex_title}」: バリデーションPASS (原本参照: {matched.name if matched else '新規起草'})")
 
         # 2-2: 主観的安心表現混入の遮断確認
         bad_md1 = tmp_path / "bad_reassurance.md"

@@ -49,8 +49,12 @@ def find_matching_source(procedure_name: str) -> Path | None:
         return None
     for md_file in PATIENT_INFO_SRC.glob("*.md"):
         stem = md_file.stem
-        # キーワード照合（副鼻腔炎、真珠腫、扁桃、鼓膜、脂肪腫など）
-        keywords = ["副鼻腔", "ESS", "真珠腫", "鼓室形成", "扁桃", "アデノイド", "鼓膜", "リティンパ", "脂肪腫", "人工内耳", "声門", "下咽頭", "上咽頭", "中咽頭"]
+        # キーワード照合（副鼻腔炎、真珠腫、扁桃、鼓膜、デュピクセント、顔面神経、甲状腺など）
+        keywords = [
+            "副鼻腔", "ESS", "デュピクセント", "真珠腫", "鼓室形成", "扁桃", "アデノイド",
+            "鼓膜", "リティンパ", "顔面神経", "鼻中隔", "下鼻甲介", "脂肪腫", "人工内耳",
+            "声帯", "ラリンゴ", "甲状腺", "耳下腺", "軟口蓋", "声門", "下咽頭", "上咽頭", "中咽頭"
+        ]
         for kw in keywords:
             if kw in procedure_name and kw in stem:
                 return md_file

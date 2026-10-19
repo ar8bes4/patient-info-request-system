@@ -187,18 +187,14 @@ function setupRequestSystem() {
   form.setCollectEmail(true);
   form.setShowLinkToRespondAgain(false);
 
-  // 設問1: 対象術式・処置・疾患名（主要14術式または自由記述）
-  const procItem = form.addListItem();
-  procItem.setTitle('対象術式・処置・疾患名')
-    .setHelpText('リストから選択してください。「その他」の場合は次の自由記述欄に入力してください。')
-    .setChoiceValues(APP_CONFIG.PROCEDURES)
+  // 設問1: 作成を希望する説明文書の内容・対象（必須・自由記述）
+  form.addParagraphTextItem()
+    .setTitle('作成を希望する説明文書の内容・対象')
+    .setHelpText(
+      '作成したい手術・処置・検査・治療説明書を自由にご記入ください。麻酔方式や入院期間等の付帯条件も含めて構いません。\n' +
+      '（記入例：局所麻酔で鼓膜再生療法、全身麻酔で扁桃摘出術［入院期間6泊7日］、末梢性顔面神経麻痺の病状説明書、難治性副鼻腔炎へのデュピクセント自己注射導入説明書 など）'
+    )
     .setRequired(true);
-
-  // 設問2: 自由記述術式名（その他の場合）
-  form.addTextItem()
-    .setTitle('【上記でその他を選択した場合】具体的な術式・疾患・治療名')
-    .setHelpText('例：耳下腺腫瘍摘出術（浅葉切除）、甲状腺片葉切除術、舌癌化学放射線療法 など')
-    .setRequired(false);
 
   // 設問3: 対象読者層
   const audItem = form.addMultipleChoiceItem();
@@ -369,7 +365,7 @@ function onFormSubmit(e) {
       const title = itemResponses[i].getItem().getTitle();
       const val = itemResponses[i].getResponse();
 
-      if (title.indexOf('対象術式・処置・疾患名') !== -1) procedureSelection = val;
+      if (title.indexOf('作成を希望する説明文書') !== -1 || title.indexOf('対象術式') !== -1) procedureSelection = val;
       else if (title.indexOf('具体的な術式・疾患') !== -1) customProcedure = val;
       else if (title.indexOf('対象読者層') !== -1) audience = val;
       else if (title.indexOf('想定文書分量') !== -1) volume = val;
@@ -379,7 +375,7 @@ function onFormSubmit(e) {
 
     const procedureName = (procedureSelection.indexOf('その他') !== -1 && customProcedure)
       ? customProcedure
-      : procedureSelection;
+      : (procedureSelection || customProcedure);
 
     if (!authUser) {
       Logger.log(`未登録アカウントからのリクエスト拒否: ${respondentEmail}`);
