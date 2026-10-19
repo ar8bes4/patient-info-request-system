@@ -87,6 +87,22 @@ def test_pipeline():
         assert any("手書き記入欄" in e for e in errors3), "手書き記入欄欠落が検知される必要があります"
         print("  ✔ 手書き記入欄欠落の機械的遮断: PASS")
 
+        # 2-5: 未置換プレースホルダー混入の遮断確認 (medical-writer準拠)
+        bad_md4 = tmp_path / "bad_placeholder.md"
+        bad_content4 = clean_md.read_text(encoding="utf-8") + "\n* 合併症：[要入力]\n"
+        bad_md4.write_text(bad_content4, encoding="utf-8")
+        errors4 = process_request.validate_markdown_strict(bad_md4)
+        assert any("未置換プレースホルダー" in e for e in errors4), "未置換プレースホルダーが検知される必要があります"
+        print("  ✔ 未置換プレースホルダー（[要入力]等）の機械的遮断: PASS")
+
+        # 2-6: 見出し階層飛びの遮断確認 (medical-writer準拠)
+        bad_md5 = tmp_path / "bad_heading.md"
+        bad_content5 = clean_md.read_text(encoding="utf-8") + "\n# 大見出し\n### 階層飛び見出し\n"
+        bad_md5.write_text(bad_content5, encoding="utf-8")
+        errors5 = process_request.validate_markdown_strict(bad_md5)
+        assert any("見出し階層" in e for e in errors5), "見出し階層飛びが検知される必要があります"
+        print("  ✔ 見出し階層飛びの機械的遮断: PASS")
+
     print("\n\033[36m=== 3. 組版エンジン連携テスト ===\033[0m")
     check_docx = subprocess.run([sys.executable, "-c", "import docx"], capture_output=True)
     has_docx = (check_docx.returncode == 0)

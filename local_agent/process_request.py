@@ -113,19 +113,19 @@ updated: "2026-10-17"
 > **【要医師確認ドラフト（{facility} 提供版）】**
 > 本説明書はAI支援により起草された試作版です。貴院の運用指針および担当医による最終確認（Human Check）を経てから患者様へご説明・ご交付ください。
 
-この説明書は、{procedure} を受けられる患者さんとご家族に対し、目的、治療・処置内容、予定される経過、およびリスク・合併症について分かりやすくご説明するためのものです。
+この説明書は、{procedure} を受けられる患者さんとご家族に対し、病態、治療の目的・必要性、代替手段、処置内容、リスク・合併症、および術後の生活上の注意点について詳しくご説明するものです。
 
 ---
 
-## 1. 病態と治療・処置の目的について
-* **病態と治療の必要性**: 症状の原因となっている病変や機能障害に対し、適切な医療処置を行うことで病態の改善および進行・再発の予防を目指します。
-* **期待される効果**: 症状の緩和、病変の制御、日常生活におけるQOL（生活の質）向上を図ります。
+## 1. 病名と病態について
+* **病因と病態**: 症状の原因となっている疾患の病態について説明します。病変や機能障害を放置すると、徐々に進行したり日常生活に大きな支障をきたす恐れがあります。
+* **病状の評価**: 診察および精密検査の結果に基づき、現在の状態を正確に把握した上で本方針を計画しています。
 
 ---
 
-## 2. 治療・処置の予定と実施仕様（{facility} プロトコル）
-* **治療方針・運用目安**: {treatment_protocol}
-* **療養上の注意**: 医師・看護師の指示に従い、処置部位の清潔保持や指定された安静度を守ってお過ごしください。
+## 2. 治療・処置の目的と必要性
+* **治療の目的**: 病変の除去・制御および機能の改善・維持を目指します。
+* **期待される効果**: 症状の緩和、日常生活におけるQOL（生活の質）の向上を図り、将来的な重篤な合併症を予防します。
 
 ---
 
@@ -137,21 +137,44 @@ updated: "2026-10-17"
 
 ---
 
-## 4. 伴う主な合併症・副作用とリスクについて
+## 4. 予定される手術・処置の内容と手順
+* **麻酔および運用仕様（{facility} プロトコル）**: {treatment_protocol}
+* **具体的な手順**: 安全に万全の配慮を払いながら、標準的な術式に沿って進めます。
+* **術中判断による変更の可能性**: 手術中の病変の広がりや癒着の程度、解剖学的異常が確認された場合、安全を最優先として予定術式を変更することがあります。
+
+---
+
+## 5. 起こりうる主なリスク・合併症（インフォームド・コンセント）
 安全に万全の配慮を尽くして実施いたしますが、解剖学的局在や体質・病態により、以下のような合併症・副作用が起こる可能性があります。
 
-* **重点リスク**: {complications}
+* **重点リスク・特記事項**: {complications}
 * **一般的な偶発症・有害事象**: 局所の出血や腫脹、創部・穿刺部感染、薬剤に伴うアレルギー反応など。
 
 ---
 
-## 5. 日常生活での注意点と緊急連絡基準（Red Flags）
+## 6. 入院・療養の経過と日常生活の注意点
 {f'* **当院からの特記事項**: {notes}' if notes else '* **日常生活**: 処置後の注意事項や内服薬・点眼/点鼻等の指示を遵守してください。'}
+* **安静度と生活制限**: 術後の創部安静、入浴・洗髪・運動等の制限期間については、回復状況に応じて医師が個別にお伝えします。
+
+---
+
+## 7. 緊急時の受診目安（Red Flags・連絡基準）
+処置・治療後に以下のような異常を認めた場合は、我慢せず直ちに当院までご連絡ください。
 
 > [!WARNING]
 > **すぐに病院へ連絡すべき症状（Red Flags）**
-> 処置・治療後に「止まらない多量の出血」「激しい痛み」「38℃以上の高熱」「呼吸苦」「急激な腫れ」などの異常を認めた場合は、我慢せず直ちに当院までご連絡ください。
-> **連絡先電話番号**: ＿＿＿＿＿＿＿＿＿＿＿＿（代表）
+> - 「止まらない多量の出血」
+> - 「激しい痛み・頭痛」
+> - 「38℃以上の高熱」
+> - 「呼吸苦・強い息苦しさ」
+> - 「急激な腫れ・視力や聴力の急変」
+>
+> **緊急連絡先電話番号**: ＿＿＿＿＿＿＿＿＿＿＿＿（{facility} 代表）
+
+---
+
+## 8. 長期的な経過観察・通院について
+処置や手術が終了した後も、治癒の確認や再発予防のために定期的な通院・検査が必要となる場合があります。指示された通院スケジュールを守ってご受診ください。
 """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(content, encoding="utf-8")
@@ -159,40 +182,73 @@ updated: "2026-10-17"
 
 
 def validate_markdown_strict(md_path: Path) -> list[str]:
-    """厳格な患者説明書バリデーション（Markdown段階）"""
+    """厳格な患者説明書バリデーション（10_Medical/Patient-information 及び medical-writer 規約準拠）"""
     if not md_path.is_file():
         return [f"ファイルが存在しません: {md_path}"]
 
     content = md_path.read_text(encoding="utf-8")
     errors = []
 
-    # 1. フロントマター検査
+    # 1. YAMLフロントマターおよび必須フィールド検査 (medical-writer準拠)
     if not content.startswith("---"):
         errors.append("YAMLフロントマターが存在しません。")
-    
-    # 2. 禁止表現（主観的安心表現）検査
+    else:
+        parts = content.split("---", 2)
+        if len(parts) < 3:
+            errors.append("YAMLフロントマターの構文が不正です。")
+        else:
+            fm_text = parts[1]
+            required_fields = ["title", "version", "status", "reviewed_by", "review_date", "evidence_source", "change_reason", "updated"]
+            for field in required_fields:
+                if not re.search(rf"^{field}\s*:", fm_text, re.MULTILINE):
+                    errors.append(f"フロントマターに必須フィールド '{field}' がありません。")
+
+    # 2. 未置換プレースホルダー検査 (medical-writer準拠)
+    placeholder_patterns = [
+        re.compile(r"\{\{[^}]+\}\}"),
+        re.compile(r"\b(?:TODO|FIXME|TBD|PLACEHOLDER)\b", re.I),
+        re.compile(r"\[(?:要記載|未設定|要入力|要確認)\]", re.I),
+        re.compile(r"\bundefined\b", re.I),
+    ]
+    for line_idx, line in enumerate(content.splitlines(), start=1):
+        for pattern in placeholder_patterns:
+            if match := pattern.search(line):
+                # テンプレート変数説明等の例外でなければエラー
+                errors.append(f"未置換プレースホルダー（行{line_idx}）: {match.group(0)}")
+
+    # 3. 禁止表現（主観的安心表現）検査 (Prohibition of False Reassurance)
     for pattern in FALSE_REASSURANCE_PATTERNS:
         matches = pattern.findall(content)
         if matches:
             errors.append(f"禁止された主観的安心表現が検出されました: {matches}")
 
-    # 3. 署名欄混入検査
+    # 4. 署名欄混入検査 (Omission of Signature Block)
     for pattern in SIGNATURE_PATTERNS:
         matches = pattern.findall(content)
         if matches:
             errors.append(f"説明書マスターに署名欄が含まれています（署名欄は院内同意書で一元管理するため削除してください）: {matches}")
 
-    # 4. 手書きメタデータ欄の存在確認
+    # 5. 手書きメタデータ欄の存在確認 (Front-page Clinical Metadata)
     if not re.search(r"\*\*(?:手術日|実施予定日)\*\*：", content):
         errors.append("1ページ目冒頭の必須手書き記入欄（**手術日**：または**実施予定日**：...）が見当たりません。")
 
-    # 5. 医療安全受診目安の存在確認
-    if not re.search(r"(?:連絡|受診|救急|直ちに|異常)", content):
+    # 6. 医療安全受診目安の存在確認 (Safety Checklist / Red Flags)
+    if not re.search(r"(?:連絡|受診|救急|直ちに|異常|緊急)", content):
         errors.append("術後の緊急連絡先・受診目安（Red Flags）の記載が見当たりません。")
 
-    # 6. インフォームド・コンセント必須項目：手術・治療を行わない場合の選択肢（代替治療・自然経過）の存在確認
+    # 7. インフォームド・コンセント必須項目：手術・治療を行わない場合の選択肢（代替治療・自然経過）
     if not re.search(r"(?:手術|治療|処置)を行わない(?:場合|選択|経過|こと)|代替(?:治療|選択|手段|療法)|保存的(?:治療|療法)|補聴器", content):
         errors.append("インフォームド・コンセント必須項目「手術・治療を行わない場合の選択肢・自然経過（代替療法等）」の記載が見当たりません。")
+
+    # 8. 見出し階層飛び検査 (Heading Levels Jump check)
+    body = content.split("---", 2)[2] if content.startswith("---") and len(content.split("---", 2)) >= 3 else content
+    levels = [
+        len(m.group(1))
+        for line in body.splitlines()
+        if (m := re.match(r"^(#{1,6})\s+", line))
+    ]
+    if any(next_level > level + 1 for level, next_level in zip(levels, levels[1:])):
+        errors.append("見出し階層が飛んでいます（例: # の直後に ### がある等）。")
 
     return errors
 
