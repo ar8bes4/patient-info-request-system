@@ -487,7 +487,7 @@ function onFormSubmit(e) {
     if (!authUser) {
       Logger.log(`未登録アカウントからのリクエスト拒否: ${respondentEmail}`);
       queueSheet.appendRow([
-        requestId, nowIso, '却下(未登録アカウント)', doctorName, facility, respondentEmail, procedureName, '', '', ''
+        requestId, nowIso, '却下(未登録アカウント)', sanitizeSheetCell_(doctorName), sanitizeSheetCell_(facility), respondentEmail, sanitizeSheetCell_(procedureName), '', '', ''
       ]);
 
       GmailApp.sendEmail(
@@ -518,7 +518,7 @@ function onFormSubmit(e) {
     if (phiErrors.length > 0) {
       Logger.log(`PHI検知による保留: ${respondentEmail}`);
       queueSheet.appendRow([
-        requestId, nowIso, '保留(PHI疑義検出)', doctorName, facility, respondentEmail, procedureName,
+        requestId, nowIso, '保留(PHI疑義検出)', sanitizeSheetCell_(doctorName), sanitizeSheetCell_(facility), respondentEmail, sanitizeSheetCell_(procedureName),
         JSON.stringify({ phiErrors: phiErrors }), '', ''
       ]);
 
@@ -572,10 +572,10 @@ ${phiErrors.map(e => '・' + e).join('\n')}
       requestId,
       nowIso,
       'XML返送済(Word生成待)',
-      requestPayload.doctorName,
-      facilityWithDept,
+      sanitizeSheetCell_(requestPayload.doctorName),
+      sanitizeSheetCell_(facilityWithDept),
       requestPayload.doctorEmail,
-      requestPayload.procedureName,
+      sanitizeSheetCell_(requestPayload.procedureName),
       JSON.stringify(requestPayload),
       '',
       ''
@@ -795,4 +795,16 @@ function onOpen() {
     .addItem('⚙️ ホワイトリストに診療科名列を追加', 'addDepartmentColumnToWhitelist')
     .addItem('⚙️ フォームのメール収集を「確認済み」に更新', 'updateExistingFormToVerifiedEmail')
     .addToUi();
+}
+
+/**
+ * スプレッドシート数式インジェクション防止サニタイズ
+ */
+function sanitizeSheetCell_(val) {
+  if (val === null || val === undefined) return '';
+  const str = String(val);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return "'" + str;
+  }
+  return str;
 }
