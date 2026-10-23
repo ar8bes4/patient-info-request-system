@@ -94,7 +94,73 @@ def generate_draft_markdown(request_data: dict, output_path: Path) -> Path:
     date_label = "**手術日**" if is_surgery else "**実施予定日**"
     site_label = "**術側**" if is_surgery else "**部位・対象（該当時）**"
 
-    content = f"""---
+    target_audience = request_data.get("targetAudienceLabel", "")
+    volume_label = request_data.get("volumeLabel", "")
+    is_elderly = "高齢者" in target_audience or "大きな文字" in target_audience
+    is_compact = "1枚" in volume_label or "コンパクト" in volume_label
+
+    extra_fm = ""
+    if is_elderly:
+        extra_fm += 'font_size: "14"\n'
+    if target_audience:
+        extra_fm += f'target_audience: "{target_audience}"\n'
+
+    if is_compact:
+        # A4用紙1枚（要点コンパクト・高齢者14pt対応）の集約型ドラフト
+        content = f"""---
+title: "{procedure} のご説明"
+version: "0.1.0"
+status: "draft"
+reviewed_by: "未確認"
+review_date: ""
+evidence_source: "{source_ref}"
+change_reason: "他施設リクエスト({req_id} / {facility} {doctor_name}先生)に基づく要点コンパクトドラフト作成"
+updated: "2026-10-23"
+{extra_fm}---
+
+# 🏥 {procedure} のご説明
+
+{date_label}：＿＿＿＿＿＿＿＿＿＿＿＿　　　　{site_label}：＿＿＿＿＿＿＿＿＿＿＿＿
+
+> [!IMPORTANT]
+> **【要医師確認ドラフト（{facility} 提供版）】** 本説明書はAI支援試作版です。担当医の最終確認（Human Check）を経てから患者様へご説明・ご交付ください。
+
+{procedure} について、処置の目的、手順、およびご自宅での注意点をご説明します。
+
+---
+
+## 1. この治療・処置の目的と特徴
+* **治療・検査の目的**: 病変の制御および詳しい原因の特定・機能改善を目指します。
+* **身体への負担の軽減**: 安全に配慮した標準的手順により、身体への侵襲をできる限り抑えて実施します。
+* **手術・治療を行わない場合の選択肢（代替療法・自然経過）**: 本処置を受けるかは患者さんの自由意志です。経過観察や保存的治療などの代替選択肢について担当医とご相談いただけます。
+
+---
+
+## 2. 当日の流れと手順（{facility} 仕様）
+* **麻酔および運用プロトコル**: {treatment_protocol}
+* **安全管理**: リアルタイムで周辺組織や血管・神経を確認しながら、安全最優先で進めます。
+
+---
+
+## 3. ご自宅での過ごし方と注意点
+{f'* **当院からの特記事項**: {notes}' if notes else '* **安静度と生活制限**: 処置後の注意事項や内服薬等の指示を遵守してください。'}
+* **生活の注意**: 再出血や創部悪化を防ぐため、当日の激しい運動、長風呂、飲酒、創部を強く触る行為は避けてください。
+
+---
+
+## 4. 起こりうる症状と、至急ご連絡いただきたい目安（緊急受診）
+重点リスク・合併症（{complications}）および一般的な偶発症に注意が必要です。
+
+> [!CAUTION]
+> ### ⚠️ 次の症状が現れた場合は、我慢せず至急当院へご連絡・ご受診ください
+> - 「止まらない多量の出血」
+> - 「急激な腫れ・硬い盛り上がり」
+> - 「激しい痛み・38℃以上の高熱」
+> - 「息苦しさ・呼吸困難・声のかすれや飲み込みにくさ」
+"""
+    else:
+        # 通常の複数ページ包括ドラフト
+        content = f"""---
 title: "{procedure} のご説明"
 version: "0.1.0"
 status: "draft"
@@ -102,8 +168,8 @@ reviewed_by: "未確認"
 review_date: ""
 evidence_source: "{source_ref}"
 change_reason: "他施設リクエスト({req_id} / {facility} {doctor_name}先生)に基づくドラフト作成"
-updated: "2026-10-17"
----
+updated: "2026-10-23"
+{extra_fm}---
 
 # 🏥 {procedure} のご説明
 
