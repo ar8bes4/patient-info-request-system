@@ -234,9 +234,12 @@ def validate_markdown_strict(md_path: Path) -> list[str]:
     if not re.search(r"(?:連絡|受診|救急|直ちに|異常|緊急)", content):
         errors.append("術後の緊急連絡先・受診目安（Red Flags）の記載が見当たりません。")
 
-    # 7. インフォームド・コンセント必須項目：手術・治療を行わない場合の選択肢（代替治療・自然経過）
-    if not re.search(r"(?:手術|治療|処置)を行わない(?:場合|選択|経過|こと)|代替(?:治療|選択|手段|療法)|保存的(?:治療|療法)|補聴器", content):
-        errors.append("インフォームド・コンセント必須項目「手術・治療を行わない場合の選択肢・自然経過（代替療法等）」の記載が見当たりません。")
+    # 7. インフォームド・コンセント項目：手術・治療を行わない場合の選択肢（代替治療・自然経過）
+    # ※要点サマリー・簡潔版（外来処置向け等）の場合は、紙面制約・要点伝達を最優先とするため代替療法の省略を許容
+    is_compact = bool(re.search(r'(?:volume|分量)\s*[:=]\s*["\']?(?:compact|簡潔|要点|a4_one)', content, re.I))
+    if not is_compact:
+        if not re.search(r"(?:手術|治療|処置)を行わない(?:場合|選択|経過|こと)|代替(?:治療|選択|手段|療法)|保存的(?:治療|療法)|補聴器", content):
+            errors.append("インフォームド・コンセント必須項目「手術・治療を行わない場合の選択肢・自然経過（代替療法等）」の記載が見当たりません（※簡潔版の場合はフロントマターに volume: compact を明記してください）。")
 
     # 8. 見出し階層飛び検査 (Heading Levels Jump check)
     body = content.split("---", 2)[2] if content.startswith("---") and len(content.split("---", 2)) >= 3 else content

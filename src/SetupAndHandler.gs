@@ -194,6 +194,60 @@ function updateConsentQuestionInExistingForm() {
 }
 
 /**
+ * 既存のGoogleフォームの設問4（分量・詳しさ）を「簡潔／詳細」へ更新するマイグレーション関数
+ */
+function updateVolumeQuestionInExistingForm() {
+  const prop = PropertiesService.getScriptProperties();
+  let formId = prop.getProperty('FORM_ID');
+  let form = null;
+
+  if (formId) {
+    try { form = FormApp.openById(formId); } catch (e) {}
+  }
+  if (!form) {
+    const iter = DriveApp.getFilesByName(APP_CONFIG.FORM_TITLE);
+    while (iter.hasNext()) {
+      const file = iter.next();
+      if (!file.isTrashed()) {
+        form = FormApp.openById(file.getId());
+        prop.setProperty('FORM_ID', file.getId());
+        break;
+      }
+    }
+  }
+
+  if (!form) {
+    Logger.log('エラー: 対象のGoogleフォームが見つかりませんでした。');
+    return;
+  }
+
+  const items = form.getItems(FormApp.ItemType.MULTIPLE_CHOICE);
+  let updated = false;
+
+  const newTitle = '文書の詳しさ・情報量（想定する説明深度）';
+  const newHelp = '・簡潔：病態・手順・重要リスク・受診目安に絞ったコンパクト構成（代替療法等は省略）\n・詳細：代替療法や長期経過まで含め、しっかり自己決定を支援する完全網羅構成\n※高齢者向け（大きな文字想定）の場合は、視認性を最優先とするため紙面が複数枚に跨ることを許容します。';
+  const newChoices = APP_CONFIG.VOLUMES.map(v => v.label);
+
+  for (let i = 0; i < items.length; i++) {
+    const mcItem = items[i].asMultipleChoiceItem();
+    const title = mcItem.getTitle();
+    if (title.indexOf('分量') !== -1 || title.indexOf('詳しさ') !== -1 || title.indexOf('情報量') !== -1) {
+      mcItem.setTitle(newTitle);
+      mcItem.setHelpText(newHelp);
+      mcItem.setChoiceValues(newChoices);
+      mcItem.setRequired(true);
+      updated = true;
+      Logger.log(`【成功】既存フォーム（${form.getTitle()}）の分量・詳しさ設問を「簡潔／詳細」に更新しました！`);
+      break;
+    }
+  }
+
+  if (!updated) {
+    Logger.log('注意: 対象の設問が見つかりませんでした。');
+  }
+}
+
+/**
  * 既存のホワイトリストシートの所属施設名右隣（D列）に「診療科名」列を自動挿入・初期化するマイグレーション関数
  * （スプレッドシートを作り直さずに、現在のシートのまま診療科列を追加したい場合に実行してください）
  */
@@ -347,9 +401,10 @@ function setupRequestSystem() {
     .setChoiceValues(APP_CONFIG.AUDIENCES.map(a => a.label))
     .setRequired(true);
 
-  // 設問4: 想定文書分量
+  // 設問4: 文書の詳しさ・情報量
   const volItem = form.addMultipleChoiceItem();
-  volItem.setTitle('想定文書分量')
+  volItem.setTitle('文書の詳しさ・情報量（想定する説明深度）')
+    .setHelpText('・簡潔：病態・手順・重要リスク・受診目安に絞ったコンパクト構成（代替療法等は省略）\n・詳細：代替療法や長期経過まで含め、しっかり自己決定を支援する完全網羅構成\n※高齢者向け（大きな文字想定）の場合は、視認性を最優先とするため紙面が複数枚に跨ることを許容します。')
     .setChoiceValues(APP_CONFIG.VOLUMES.map(v => v.label))
     .setRequired(true);
 
@@ -1050,6 +1105,7 @@ function onOpen() {
     .addItem('⚙️ ホワイトリストに診療科名列を追加', 'addDepartmentColumnToWhitelist')
     .addItem('⚙️ フォームのメール収集を「確認済み」に更新', 'updateExistingFormToVerifiedEmail')
     .addItem('⚙️ フォームの同意設問を包括版に更新', 'updateConsentQuestionInExistingForm')
+    .addItem('⚙️ フォームの分量設問を「簡潔／詳細」に更新', 'updateVolumeQuestionInExistingForm')
     .addToUi();
 }
 
@@ -1132,6 +1188,18 @@ function doGet(e) {
     try {
       updateConsentQuestionInExistingForm();
       return ContentService.createTextOutput(JSON.stringify({ success: true, message: 'フォームの同意設問を包括版に正常更新しました。' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    } catch (err) {
+      return ContentService.createTextOutput(JSON.stringify({ success: false, message: err.toString() }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+
+  // フォーム分量設問更新APIエンドポイント
+  if (action === 'update_volume_question') {
+    try {
+      updateVolumeQuestionInExistingForm();
+      return ContentService.createTextOutput(JSON.stringify({ success: true, message: 'フォームの分量・詳しさ設問を「簡潔／詳細」に正常更新しました。' }))
         .setMimeType(ContentService.MimeType.JSON);
     } catch (err) {
       return ContentService.createTextOutput(JSON.stringify({ success: false, message: err.toString() }))

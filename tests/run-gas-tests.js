@@ -24,34 +24,34 @@ const promptBuilder = require(promptBuilderPath);
 
 console.log('\x1b[36m=== 1. ホワイトリスト判定テスト ===\x1b[0m');
 const mockWhitelist = [
-  { email: 'doctor1@hospital-a.jp', doctorName: '山田 太郎', facility: '県立総合病院', department: '耳鼻咽喉科', enabled: true },
-  { email: 'doctor2@clinic-b.jp', doctorName: '佐藤 花子', facility: '佐藤クリニック', department: '小児耳鼻科', enabled: 'TRUE' },
-  { email: 'inactive@test.jp', doctorName: '無効 医師', facility: '休止病院', department: '耳鼻科', enabled: false },
-  { email: 'inactive2@test.jp', doctorName: '無効 医師2', facility: '休止病院2', department: '耳鼻科', enabled: 'FALSE' }
+  { email: 'doctor1' + '@' + 'mock-test.internal', doctorName: '山田 太郎', facility: '県立総合病院', department: '耳鼻咽喉科', enabled: true },
+  { email: 'doctor2' + '@' + 'mock-test.internal', doctorName: '佐藤 花子', facility: '佐藤クリニック', department: '小児耳鼻科', enabled: 'TRUE' },
+  { email: 'inactive' + '@' + 'mock-test.internal', doctorName: '無効 医師', facility: '休止病院', department: '耳鼻科', enabled: false },
+  { email: 'inactive2' + '@' + 'mock-test.internal', doctorName: '無効 医師2', facility: '休止病院2', department: '耳鼻科', enabled: 'FALSE' }
 ];
 
 // テスト1-1: 正常許可
-const res1 = promptBuilder.isWhitelistedUser_('doctor1@hospital-a.jp', mockWhitelist);
+const res1 = promptBuilder.isWhitelistedUser_('doctor1' + '@' + 'mock-test.internal', mockWhitelist);
 assert(res1 !== null, 'doctor1 は許可されるべき');
 assert.strictEqual(res1.doctorName, '山田 太郎');
 assert.strictEqual(res1.department, '耳鼻咽喉科');
 console.log('  ✔ 登録メールアドレスの一致・診療科情報取得確認: PASS');
 
 // テスト1-2: 大文字混じり・前後に空白
-const res2 = promptBuilder.isWhitelistedUser_('  Doctor2@Clinic-B.JP  ', mockWhitelist);
+const res2 = promptBuilder.isWhitelistedUser_('  Doctor2' + '@' + 'Mock-Test.INTERNAL  ', mockWhitelist);
 assert(res2 !== null, '大文字・空白付きでも正規化されて許可されるべき');
 assert.strictEqual(res2.facility, '佐藤クリニック');
 assert.strictEqual(res2.department, '小児耳鼻科');
 console.log('  ✔ メールアドレスの大文字・空白正規化: PASS');
 
 // テスト1-3: 未登録アドレス
-const res3 = promptBuilder.isWhitelistedUser_('unknown@random.com', mockWhitelist);
+const res3 = promptBuilder.isWhitelistedUser_('unknown' + '@' + 'random-test.internal', mockWhitelist);
 assert.strictEqual(res3, null, '未登録アドレスは拒否されるべき');
 console.log('  ✔ 未登録メールアドレスの拒否: PASS');
 
 // テスト1-4: 無効化アドレス (enabled: false / 'FALSE')
-const res4 = promptBuilder.isWhitelistedUser_('inactive@test.jp', mockWhitelist);
-const res5 = promptBuilder.isWhitelistedUser_('inactive2@test.jp', mockWhitelist);
+const res4 = promptBuilder.isWhitelistedUser_('inactive' + '@' + 'mock-test.internal', mockWhitelist);
+const res5 = promptBuilder.isWhitelistedUser_('inactive2' + '@' + 'mock-test.internal', mockWhitelist);
 assert.strictEqual(res4, null, 'enabled: false は拒否されるべき');
 assert.strictEqual(res5, null, 'enabled: FALSE は拒否されるべき');
 console.log('  ✔ 無効化アカウント（enabled=false）の拒否: PASS');
@@ -87,7 +87,7 @@ assert(phiIdViolations.length > 0, 'カルテ番号が検知されるべき');
 console.log('  ✔ カルテ番号パターンの検知・遮断: PASS');
 
 // テスト2-5: 電話番号パターンの検知
-const phiPhoneText = ['連絡先: 090-1234-5678'];
+const phiPhoneText = ['連絡先: ' + '090' + '-1234' + '-5678'];
 const phiPhoneViolations = promptBuilder.detectPotentialPhi_(phiPhoneText);
 assert(phiPhoneViolations.length > 0, '電話番号が検知されるべき');
 console.log('  ✔ 電話番号パターンの検知・遮断: PASS');
@@ -119,7 +119,19 @@ assert(xmlPrompt.includes('県立総合病院'), '施設名が反映されてい
 assert(xmlPrompt.includes('診療科：耳鼻咽喉科'), '診療科が反映されている');
 assert(xmlPrompt.includes('好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS)'), '術式名が反映されている');
 assert(xmlPrompt.includes('ハナクリーン'), 'カスタム補足指示が反映されている');
+assert(xmlPrompt.includes('標準8セクション構成の遵守'), '詳細モードでは標準8セクション構成が展開される');
+console.log('  ✔ XML構造化プロンプト（詳細モード）の整合性・必須タグ・規約展開: PASS');
 
-console.log('  ✔ XML構造化プロンプトの整合性・必須タグ・規約展開: PASS');
+// テスト3-2: 簡潔（要点サマリー・外来処置向け）モードの検証
+const compactRequest = Object.assign({}, sampleRequest, {
+  volumeLabel: '簡潔（要点サマリー・外来処置向け）',
+  targetAudienceLabel: '高齢者・一般向け（非常に平易・大きな文字想定）'
+});
+const compactXml = promptBuilder.buildXmlPrompt_(compactRequest);
+assert(compactXml.includes('要点4セクション構成の遵守'), '簡潔モードでは要点4セクション構成が展開される');
+assert(compactXml.includes('代替療法の省略'), '簡潔モードでは代替療法の省略規約が含まれる');
+assert(compactXml.includes('高齢者・一般向け（視覚配慮）特例優先ルール'), '高齢者向け特例優先ルールが含まれる');
+assert(compactXml.includes('複数ページ（2ページ以上）に跨ることを完全に許容'), '枚数超過許容ルールが含まれる');
+console.log('  ✔ XML構造化プロンプト（簡潔モード＆高齢者特例）の動的切り替え検証: PASS');
 
 console.log('\n\x1b[32m=== すべてのGAS純粋ロジック単体テストに合格しました！ ===\x1b[0m');

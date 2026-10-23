@@ -3,9 +3,9 @@
  */
 const APP_CONFIG = {
   APP_NAME: '他施設展開 手術説明書リクエスト＆デュアルトラック提供システム',
-  APP_VERSION: 'v1.6.2',
+  APP_VERSION: 'v1.7.0',
   UPDATED_AT: '2026-10-23',
-  DEPLOY_VERSION: '@14',
+  DEPLOY_VERSION: '@15',
   
   // フォーム・シート設定
   FORM_TITLE: '【耳鼻咽喉科】手術・処置説明文書 作成リクエストフォーム（登録医限定）',
@@ -43,10 +43,10 @@ const APP_CONFIG = {
     { value: 'expert', label: '医療従事者・紹介先医師向け（学術的・専門的）' }
   ],
 
-  // 分量オプション
+  // 分量・詳しさオプション（物理枚数固定から説明密度へ改定）
   VOLUMES: [
-    { value: 'standard', label: '詳細（A4用紙2〜4枚）' },
-    { value: 'a4_one', label: '要点コンパクト（A4用紙1枚）' }
+    { value: 'compact', label: '簡潔（要点サマリー・外来処置向け）' },
+    { value: 'detailed', label: '詳細（網羅的・標準入院手術向け）' }
   ],
 
   // 麻酔法
