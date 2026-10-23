@@ -581,37 +581,25 @@ ${phiErrors.map(e => '・' + e).join('\n')}
       ''
     ]);
 
-    // 5. 依頼医師へトラックAメール（XMLプロンプト）送信
-    const mailSubject = `【即時返信】${procedureName} 説明書プロンプトのお届け（受付ID: ${requestId}）`;
+    // 5. 依頼医師へトラックAメール（ワンタップURL案内）送信
+    const webAppUrl = getWebAppUrl_(requestId);
+    const mailSubject = `【即時利用URL】${procedureName} 説明書プロンプトのお届け（受付ID: ${requestId}）`;
     const mailBody = 
-`${requestPayload.doctorName} 先生
+`${webAppUrl ? `🔗 プロンプト取得ページ（スマホ対応・ワンタップコピー）：\n${webAppUrl}\n\n` : ''}--------------------------------------------------
+${requestPayload.doctorName} 先生
 （${facilityWithDept}）
 
 お疲れ様です。説明文書作成システム事務局です。
-
 「${procedureName}」の患者説明文書作成リクエストを受け付けました。
 （受付ID: ${requestId}）
 
-本システムでは、先生の待ち時間をゼロにするため、まず手元のAIですぐに試せる「XML構造化プロンプト」をお届けします。
+ご希望に合わせて、以下の2通りの方法でご利用いただけます。
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━
-■ トラックA：精緻なXML構造化プロンプト
-━━━━━━━━━━━━━━━━━━━━━━━━━━
-以下のテキストを全てコピーし、ご自身のChatGPTやClaude等のAIにそのまま貼り付けてください。貴院のクリニカルパスや合併症リスクを反映したドラフト文章が即座に出力されます。
+■ 1. すぐにご自身で成果物を作成したい場合（トラックA）
+${webAppUrl ? `冒頭の専用URLを開き、` : ''}画面の「📋 プロンプトをワンタップでコピー」ボタンを押して、ChatGPT・Gemini・Claude等にそのまま貼り付けてご作成ください。
 
---------------------------------------------------
-${xmlPrompt}
---------------------------------------------------
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━
-■ トラックB：組版済みWord（.docx）の後日提供について
-━━━━━━━━━━━━━━━━━━━━━━━━━━
-現在、当方のローカルPC（母艦エージェント）にて、上記内容に基づき以下の処理を順次進めております。
-1. Markdown形式の標準文書ドラフト作成
-2. 決定論的プログラムによる必須項目・禁止語句（過度な安心表現の排除等）の機械的検品
-3. A4印刷最適化（OpenXMLネイティブ）によるWord文書（.docx）の自動組版
-
-完成次第、担当医確認用のドラフトWordファイルを本メールアドレス宛てにお送りいたします。今しばらくお待ちください。
+■ 2. お急ぎでない場合（トラックB）
+後日、当方でA4印刷用に組版・検品したWord（.docx）ファイルを本メールアドレス宛てにお送りいたします。今すぐ必要ない方は、そのままWordファイルの到着をお待ちいただいても構いません。
 
 ※本資料はAI起草の試作版です。患者様への臨床使用前に、必ず貴院の運用基準および先生ご自身の最終確認（Human Check）を行ってください。
 
@@ -792,6 +780,7 @@ function onOpen() {
     .addSeparator()
     .addItem('✅ 選択した行を「送付完了」に更新', 'markSelectedRowsCompleted')
     .addSeparator()
+    .addItem('🌐 Webアプリ公開URLを設定・確認', 'setWebAppUrlManually')
     .addItem('⚙️ ホワイトリストに診療科名列を追加', 'addDepartmentColumnToWhitelist')
     .addItem('⚙️ フォームのメール収集を「確認済み」に更新', 'updateExistingFormToVerifiedEmail')
     .addToUi();
@@ -807,4 +796,406 @@ function sanitizeSheetCell_(val) {
     return "'" + str;
   }
   return str;
+}
+
+/**
+ * WebアプリのベースURLを取得し、受付ID付きのURLを生成
+ */
+function getWebAppUrl_(requestId) {
+  const prop = PropertiesService.getScriptProperties();
+  let base = prop.getProperty('WEBAPP_URL') || (typeof APP_CONFIG !== 'undefined' ? APP_CONFIG.DEFAULT_WEBAPP_URL : '');
+  if (!base) {
+    try {
+      base = ScriptApp.getService().getUrl();
+    } catch (e) {
+      Logger.log('getService().getUrl()取得失敗: ' + e.toString());
+    }
+  }
+  if (!base) return '';
+  return `${base}?id=${encodeURIComponent(requestId || '')}`;
+}
+
+/**
+ * 管理者がWebアプリ公開URLを手動登録・確認するための関数
+ */
+function setWebAppUrlManually() {
+  const prop = PropertiesService.getScriptProperties();
+  const current = prop.getProperty('WEBAPP_URL') || '';
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.prompt(
+    'Webアプリ公開URLの設定',
+    `現在のURL:\n${current || '（未設定・自動取得モード）'}\n\n新しいWebアプリURL（https://script.google.com/macros/s/.../exec）を入力してください（空欄で自動取得に戻す）：`,
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (response.getSelectedButton() === ui.Button.OK) {
+    const val = response.getResponseText().trim();
+    if (val) {
+      prop.setProperty('WEBAPP_URL', val);
+      ui.alert(`WebアプリURLを登録しました:\n${val}`);
+    } else {
+      prop.deleteProperty('WEBAPP_URL');
+      ui.alert('手動URLをクリアしました。自動取得モードで動作します。');
+    }
+  }
+}
+
+/**
+ * Webアプリケーション公開エンドポイント（doGet）
+ * スマホに最適化したワンタップ・コピー画面を提供
+ */
+function doGet(e) {
+  const requestId = (e && e.parameter && e.parameter.id) ? e.parameter.id.trim() : '';
+  
+  if (!requestId) {
+    return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_('受付IDが指定されていません。'))
+      .setTitle('エラー - 説明書プロンプト')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+  }
+
+  // スプレッドシートから該当リクエストを検索
+  const prop = PropertiesService.getScriptProperties();
+  const ssId = prop.getProperty('SPREADSHEET_ID');
+  if (!ssId) {
+    return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_('システム構成エラー: スプレッドシートIDが見つかりません。'))
+      .setTitle('エラー - 説明書プロンプト');
+  }
+
+  try {
+    const ss = SpreadsheetApp.openById(ssId);
+    const queueSheet = ss.getSheetByName('依頼管理キュー');
+    if (!queueSheet) {
+      return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_('依頼管理キューが見つかりません。'))
+        .setTitle('エラー - 説明書プロンプト');
+    }
+
+    const data = queueSheet.getDataRange().getValues();
+    let targetPayload = null;
+
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === requestId) {
+        const rawJson = data[i][7]; // H列
+        if (rawJson) {
+          try {
+            targetPayload = JSON.parse(rawJson);
+          } catch (jsonErr) {
+            Logger.log('JSON parse error: ' + jsonErr);
+          }
+        }
+        break;
+      }
+    }
+
+    if (!targetPayload) {
+      return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_(`受付ID「${requestId}」の依頼情報が見つかりませんでした。`))
+        .setTitle('未検出 - 説明書プロンプト')
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+    }
+
+    // 最新規約に基づきXMLプロンプトを動的生成
+    const xmlPrompt = buildXmlPrompt_(targetPayload);
+    const htmlContent = buildPromptViewerHtml_(targetPayload, xmlPrompt);
+
+    return HtmlService.createHtmlOutput(htmlContent)
+      .setTitle(`${targetPayload.procedureName || '手術説明書'} プロンプト`)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+
+  } catch (err) {
+    return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_(`システムエラー: ${err.toString()}`))
+      .setTitle('エラー - 説明書プロンプト')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+  }
+}
+
+/**
+ * スマホ完全対応 ワンタップ・コピー画面 HTML生成
+ */
+function buildPromptViewerHtml_(payload, xmlPrompt) {
+  const procedure = payload.procedureName || '手術説明書';
+  const facility = payload.facility || '';
+  const doctor = payload.doctorName || '';
+  const reqId = payload.requestId || '';
+
+  // JSONエンコードしてHTMLスクリプト内に安全に埋め込み
+  const safePromptJson = JSON.stringify(xmlPrompt);
+
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml_(procedure)} - プロンプト取得</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: #F8FAFC;
+      color: #1E293B;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 540px;
+      margin: 0 auto;
+    }
+    .header-card {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0F766E;
+      background: #CCFBF1;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #0F172A;
+      margin: 0 0 4px 0;
+    }
+    .meta {
+      font-size: 12px;
+      color: #64748B;
+      margin: 0;
+    }
+    .copy-btn {
+      width: 100%;
+      background: #0F766E;
+      color: #FFFFFF;
+      font-size: 18px;
+      font-weight: 700;
+      border: none;
+      border-radius: 14px;
+      padding: 18px 16px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(15, 118, 110, 0.35);
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .copy-btn:active {
+      transform: scale(0.98);
+      background: #0D9488;
+    }
+    .copy-btn.copied {
+      background: #16A34A;
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.35);
+    }
+    .hint-box {
+      background: #F0FDF4;
+      border: 1px solid #BBF7D0;
+      color: #166534;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin: 12px 0 16px 0;
+      text-align: center;
+      display: none;
+    }
+    .section-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #475569;
+      margin: 18px 0 8px 2px;
+    }
+    .ai-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .ai-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 14px;
+      color: #1E293B;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 700;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      transition: all 0.15s ease;
+    }
+    .ai-btn:active {
+      background: #F1F5F9;
+      transform: scale(0.99);
+    }
+    .ai-btn.chatgpt { border-left: 5px solid #10A37F; }
+    .ai-btn.gemini  { border-left: 5px solid #4285F4; }
+    .ai-btn.claude  { border-left: 5px solid #D97706; }
+    details {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-top: 14px;
+      font-size: 13px;
+    }
+    summary {
+      font-weight: 700;
+      color: #475569;
+      cursor: pointer;
+      user-select: none;
+    }
+    textarea {
+      width: 100%;
+      height: 240px;
+      margin-top: 10px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 12px;
+      border: 1px solid #CBD5E1;
+      border-radius: 8px;
+      background: #F8FAFC;
+      color: #334155;
+      resize: vertical;
+    }
+    .footer {
+      text-align: center;
+      font-size: 11px;
+      color: #94A3B8;
+      margin-top: 24px;
+      padding-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-card">
+      <span class="badge">耳鼻咽喉科 患者説明書作成支援</span>
+      <h1 class="title">${escapeHtml_(procedure)}</h1>
+      <p class="meta">${escapeHtml_(facility)} ${escapeHtml_(doctor)} 先生 （受付ID: ${escapeHtml_(reqId)}）</p>
+    </div>
+
+    <!-- 特大ワンタップコピーボタン -->
+    <button id="copyBtn" class="copy-btn" onclick="copyPrompt()">
+      <span id="btnIcon">📋</span>
+      <span id="btnText">プロンプトをワンタップでコピー</span>
+    </button>
+
+    <div id="hintBox" class="hint-box">
+      ✅ コピーしました！下のボタンからAIを開いてそのまま貼り付けてください。
+    </div>
+
+    <div class="section-label">コピー後にAIを開く（タップすると開きます）</div>
+    <div class="ai-grid">
+      <a href="https://chatgpt.com/" target="_blank" rel="noopener" class="ai-btn chatgpt">
+        <span>🤖</span>
+        <span>ChatGPT を開く</span>
+      </a>
+      <a href="https://gemini.google.com/app" target="_blank" rel="noopener" class="ai-btn gemini">
+        <span>✨</span>
+        <span>Gemini を開く</span>
+      </a>
+      <a href="https://claude.ai/new" target="_blank" rel="noopener" class="ai-btn claude">
+        <span>🧠</span>
+        <span>Claude を開く</span>
+      </a>
+    </div>
+
+    <details>
+      <summary>📄 プロンプト全文を確認する（タップで開閉）</summary>
+      <textarea id="promptArea" readonly>${escapeHtml_(xmlPrompt)}</textarea>
+    </details>
+
+    <div class="footer">
+      磐田市立総合病院 耳鼻咽喉科 手術説明文書作成システム<br>
+      ※患者説明に使用する前に、必ず医師ご自身の最終確認を行ってください。
+    </div>
+  </div>
+
+  <script>
+    const PROMPT_TEXT = ${safePromptJson};
+
+    function copyPrompt() {
+      const btn = document.getElementById('copyBtn');
+      const btnText = document.getElementById('btnText');
+      const btnIcon = document.getElementById('btnIcon');
+      const hint = document.getElementById('hintBox');
+
+      function onSuccess() {
+        btn.classList.add('copied');
+        btnIcon.textContent = '✅';
+        btnText.textContent = 'コピー完了！そのままAIに貼り付けてください';
+        hint.style.display = 'block';
+        if (navigator.vibrate) {
+          navigator.vibrate(50);
+        }
+      }
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(PROMPT_TEXT).then(onSuccess).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+
+      function fallbackCopy() {
+        try {
+          const area = document.getElementById('promptArea');
+          area.select();
+          area.setSelectionRange(0, 99999);
+          const ok = document.execCommand('copy');
+          if (ok) onSuccess();
+        } catch (e) {
+          alert('コピーに失敗しました。下部のプロンプト全文を手動で選択してください。');
+        }
+      }
+    }
+  </script>
+</body>
+</html>`;
+}
+
+/**
+ * エラー画面 HTML生成
+ */
+function buildPromptNotFoundHtml_(message) {
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>エラー - 説明書プロンプト</title>
+  <style>
+    body { font-family: sans-serif; padding: 24px; text-align: center; color: #1E293B; background: #F8FAFC; }
+    .card { background: #fff; padding: 24px; border-radius: 12px; border: 1px solid #E2E8F0; max-width: 480px; margin: 40px auto; }
+    h2 { color: #DC2626; margin-top: 0; }
+    p { font-size: 14px; color: #475569; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>⚠️ リクエストが見つかりません</h2>
+    <p>${escapeHtml_(message)}</p>
+    <p>送信完了メールのURLをご確認いただくか、事務局までお問い合わせください。</p>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * 簡易HTMLエスケープ
+ */
+function escapeHtml_(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
