@@ -105,8 +105,9 @@ def generate_draft_markdown(request_data: dict, output_path: Path) -> Path:
     if target_audience:
         extra_fm += f'target_audience: "{target_audience}"\n'
 
-    if is_compact:
-        # A4用紙1枚（要点コンパクト・高齢者14pt対応）の集約型ドラフト
+    # 高齢者・大活字指定時は「用紙1枚に固執しない」方針を適用（十分な臨床情報と可読性を優先し自然な複数ページ展開）
+    if is_compact and not is_elderly:
+        # 一般成人向け・標準サイズ(10.5pt)でのA4用紙1枚コンパクトドラフト
         content = f"""---
 title: "{procedure} のご説明"
 version: "0.1.0"

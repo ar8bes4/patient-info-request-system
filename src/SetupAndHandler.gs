@@ -898,11 +898,12 @@ function buildDeliveryEmailBody_(procedure, docName, facility, reqId, fileName) 
 
 /**
  * 下書き作成を実行するコアAPI（Webアプリおよびスプレッドシート共通）
+ * ※google.script.run から呼び出すため、末尾アンダースコア（プライベート規約）を付けない
  * @param {string} requestId - 特定の依頼のみ作成する場合の受付ID（scope='single'時）
  * @param {string} scope - 'single'（指定IDのみ）または 'all'（Word生成待ち全件）
  * @return {Object} 処理結果オブジェクト
  */
-function handleCreateDraftApi_(requestId, scope) {
+function handleCreateDraftApi(requestId, scope) {
   try {
     const prop = PropertiesService.getScriptProperties();
     const ssId = prop.getProperty('SPREADSHEET_ID');
@@ -1025,7 +1026,7 @@ function handleCreateDraftApi_(requestId, scope) {
     };
 
   } catch (err) {
-    Logger.log('handleCreateDraftApi_ エラー: ' + err.toString());
+    Logger.log('handleCreateDraftApi エラー: ' + err.toString());
     return {
       success: false,
       message: '下書き作成処理中にエラーが発生しました: ' + err.toString()
@@ -1037,7 +1038,7 @@ function handleCreateDraftApi_(requestId, scope) {
  * 成果物フォルダから生成済みWordファイルを紐付けてGmail返信下書きを一括作成（スプレッドシート用）
  */
 function createDeliveryDraftsForReadyRows() {
-  const result = handleCreateDraftApi_('', 'all');
+  const result = handleCreateDraftApi('', 'all');
   showUiAlertSafe_(result.message);
 }
 
@@ -1178,7 +1179,7 @@ function doGet(e) {
 
   // 下書き作成APIエンドポイント（Webアプリからの非同期呼び出し対応）
   if (action === 'create_draft') {
-    const apiResult = handleCreateDraftApi_(requestId, scope);
+    const apiResult = handleCreateDraftApi(requestId, scope);
     return ContentService.createTextOutput(JSON.stringify(apiResult))
       .setMimeType(ContentService.MimeType.JSON);
   }
@@ -1766,17 +1767,21 @@ ${prettyJsonStr}`;
       }
 
       // google.script.run または fetch でAPI呼び出し
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        google.script.run
-          .withSuccessHandler(handleResponse)
-          .withFailureHandler(handleError)
-          .handleCreateDraftApi_(RAW_REQ_ID, scope);
-      } else {
-        const url = window.location.pathname + '?id=' + encodeURIComponent(RAW_REQ_ID) + '&action=create_draft&scope=' + encodeURIComponent(scope);
-        fetch(url)
-          .then(function(r) { return r.json(); })
-          .then(handleResponse)
-          .catch(handleError);
+      try {
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          google.script.run
+            .withSuccessHandler(handleResponse)
+            .withFailureHandler(handleError)
+            .handleCreateDraftApi(RAW_REQ_ID, scope);
+        } else {
+          const url = window.location.pathname + '?id=' + encodeURIComponent(RAW_REQ_ID) + '&action=create_draft&scope=' + encodeURIComponent(scope);
+          fetch(url)
+            .then(function(r) { return r.json(); })
+            .then(handleResponse)
+            .catch(handleError);
+        }
+      } catch (clientErr) {
+        handleError(clientErr);
       }
     }
 
