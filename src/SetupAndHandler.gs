@@ -8,7 +8,7 @@
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
   ui.createMenu('📄 説明書システム管理')
-    .addItem('1. 保管フォルダからWordファイルを紐付けてGmail下書き作成', 'createDeliveryDraftsForReadyRows')
+    .addItem('1. 成果物フォルダからWordファイルを紐付けてGmail下書き作成', 'createDeliveryDraftsForReadyRows')
     .addItem('2. 選択行のステータスを「送付完了」に更新', 'markSelectedRowsCompleted')
     .addSeparator()
     .addItem('3. 重複ファイルの整理（最新1組のみ維持）', 'cleanUpDuplicateFiles')
@@ -642,32 +642,111 @@ ${ss.getUrl()}`;
 }
 
 /**
- * Google Drive保管フォルダから生成済みWordファイルを紐付けてGmail返信下書きを作成
+ * 成果物フォルダ（agy_deliverables > patient-info-request-system）を取得
+ */
+function getDeliverablesFolder_() {
+  const prop = PropertiesService.getScriptProperties();
+  const cachedId = prop.getProperty('DELIVERABLES_FOLDER_ID');
+  
+  if (cachedId) {
+    try {
+      const folder = DriveApp.getFolderById(cachedId);
+      if (!folder.isTrashed()) {
+        return folder;
+      }
+    } catch (e) {
+      Logger.log('キャッシュされたDELIVERABLES_FOLDER_IDの取得失敗: ' + e.toString());
+    }
+  }
+
+  // 1. "agy_deliverables" フォルダ配下の "patient-info-request-system" を探索
+  try {
+    const parentIter = DriveApp.getFoldersByName('agy_deliverables');
+    while (parentIter.hasNext()) {
+      const parent = parentIter.next();
+      if (parent.isTrashed()) continue;
+      const childIter = parent.getFoldersByName('patient-info-request-system');
+      while (childIter.hasNext()) {
+        const child = childIter.next();
+        if (!child.isTrashed()) {
+          prop.setProperty('DELIVERABLES_FOLDER_ID', child.getId());
+          prop.setProperty('DELIVERABLES_FOLDER_URL', child.getUrl());
+          Logger.log(`agy_deliverables配下のpatient-info-request-systemを検出: ${child.getId()}`);
+          return child;
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log('agy_deliverables探索エラー: ' + e.toString());
+  }
+
+  // 2. Drive全体から "patient-info-request-system" フォルダを探索
+  try {
+    const directIter = DriveApp.getFoldersByName('patient-info-request-system');
+    while (directIter.hasNext()) {
+      const folder = directIter.next();
+      if (!folder.isTrashed()) {
+        prop.setProperty('DELIVERABLES_FOLDER_ID', folder.getId());
+        prop.setProperty('DELIVERABLES_FOLDER_URL', folder.getUrl());
+        Logger.log(`Drive上のpatient-info-request-systemを直接検出: ${folder.getId()}`);
+        return folder;
+      }
+    }
+  } catch (e) {
+    Logger.log('patient-info-request-system探索エラー: ' + e.toString());
+  }
+
+  // 3. 旧 DRIVE_FOLDER_ID（【生成Word保管】）をフォールバックとして確認
+  const oldFolderId = prop.getProperty('DRIVE_FOLDER_ID');
+  if (oldFolderId) {
+    try {
+      const oldFolder = DriveApp.getFolderById(oldFolderId);
+      if (!oldFolder.isTrashed()) {
+        return oldFolder;
+      }
+    } catch (e) {}
+  }
+
+  return null;
+}
+
+/**
+ * 成果物フォルダから生成済みWordファイルを紐付けてGmail返信下書きを作成
+ * （agy_deliverables > patient-info-request-system 優先、見つからなければDrive全体フォールバック）
  */
 function createDeliveryDraftsForReadyRows() {
   const prop = PropertiesService.getScriptProperties();
   const ssId = prop.getProperty('SPREADSHEET_ID');
-  const folderId = prop.getProperty('DRIVE_FOLDER_ID');
   
-  if (!ssId || !folderId) {
-    showUiAlertSafe_('エラー: スクリプトプロパティ（SPREADSHEET_ID / DRIVE_FOLDER_ID）が設定されていません。');
+  if (!ssId) {
+    showUiAlertSafe_('エラー: スクリプトプロパティ（SPREADSHEET_ID）が設定されていません。');
     return;
   }
 
   const ss = SpreadsheetApp.openById(ssId);
   const queueSheet = ss.getSheetByName('依頼管理キュー');
-  const folder = DriveApp.getFolderById(folderId);
-  const files = folder.getFiles();
+  if (!queueSheet) {
+    showUiAlertSafe_('エラー: 「依頼管理キュー」シートが見つかりません。');
+    return;
+  }
+
+  // 成果物フォルダ（agy_deliverables > patient-info-request-system）を探索
+  const deliverablesFolder = getDeliverablesFolder_();
   const fileMap = {}; // requestId -> file
 
-  while (files.hasNext()) {
-    const file = files.next();
-    const name = file.getName();
-    // ファイル名中の受付IDを抽出 (REQ-YYYYMMDD-XXXX)
-    const match = name.match(/REQ-\d{8}-[A-Za-z0-9]+/);
-    if (match) {
-      fileMap[match[0]] = file;
+  if (deliverablesFolder) {
+    Logger.log(`成果物フォルダを使用: ${deliverablesFolder.getName()} (URL: ${deliverablesFolder.getUrl()})`);
+    const files = deliverablesFolder.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      if (file.isTrashed()) continue;
+      const match = file.getName().match(/REQ-\d{8}-[A-Za-z0-9]+/);
+      if (match) {
+        fileMap[match[0]] = file;
+      }
     }
+  } else {
+    Logger.log('成果物フォルダ未検出。Drive全体検索フォールバックで対応します。');
   }
 
   const data = queueSheet.getDataRange().getValues();
@@ -681,8 +760,13 @@ function createDeliveryDraftsForReadyRows() {
     const email = data[r][5];
     const procedure = data[r][6];
 
-    // 保管フォルダにない場合はDrive全体から受付IDでフォールバック検索
+    // 1. 成果物フォルダから探す
     let targetFile = fileMap[reqId];
+    if (targetFile) {
+      Logger.log(`成果物フォルダからファイルを発見: ${targetFile.getName()}`);
+    }
+
+    // 2. なければDrive全体から受付IDでフォールバック検索
     if (!targetFile && reqId) {
       const globalSearch = DriveApp.searchFiles(`title contains '${reqId}' and trashed = false`);
       if (globalSearch.hasNext()) {
@@ -763,15 +847,17 @@ function markSelectedRowsCompleted() {
 }
 
 /**
- * システム状態と保管フォルダの確認
+ * システム状態と成果物フォルダの確認
  */
 function checkSystemStatus() {
-  const prop = PropertiesService.getScriptProperties();
-  const folderUrl = prop.getProperty('DRIVE_FOLDER_URL') || '未設定';
+  const folder = getDeliverablesFolder_();
+  const folderUrl = folder ? folder.getUrl() : '未検出（Drive全体フォールバック動作中）';
+  const folderName = folder ? folder.getName() : '未設定';
   showUiAlertSafe_(
     `【システム正常】\n` +
     `バージョン: ${APP_CONFIG.APP_VERSION}\n` +
-    `生成Word保管フォルダ:\n${folderUrl}`
+    `成果物優先フォルダ名: ${folderName}\n` +
+    `フォルダURL:\n${folderUrl}`
   );
 }
 
