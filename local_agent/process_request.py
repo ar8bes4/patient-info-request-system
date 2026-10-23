@@ -388,7 +388,13 @@ def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path
     # convert_to_office.py の実行 (Mac/Windows両対応)
     # まず python-docx が利用可能なPython環境を探索
     python_bin = sys.executable
-    check_cmd = [python_bin, "-c", "import docx"]
+    check_code = (
+        "import sys, pathlib; "
+        "sp = pathlib.Path('scratch/python/.venv/lib/python3.13/site-packages'); "
+        "sys.path.append(str(sp)) if sp.is_dir() else None; "
+        "import docx"
+    )
+    check_cmd = [python_bin, "-c", check_code]
     check_res = subprocess.run(check_cmd, capture_output=True, text=True)
     if check_res.returncode != 0:
         # scratch/python/.venv があればフォールバック
