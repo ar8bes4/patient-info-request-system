@@ -2,19 +2,6 @@
  * システムセットアップ、トリガーハンドラー、および配信管理
  */
 
-/**
- * スプレッドシート起動時のカスタムメニュー追加
- */
-function onOpen() {
-  const ui = SpreadsheetApp.getUi();
-  ui.createMenu('📄 説明書システム管理')
-    .addItem('1. 成果物フォルダからWordファイルを紐付けてGmail下書き作成', 'createDeliveryDraftsForReadyRows')
-    .addItem('2. 選択行のステータスを「送付完了」に更新', 'markSelectedRowsCompleted')
-    .addSeparator()
-    .addItem('3. 重複ファイルの整理（最新1組のみ維持）', 'cleanUpDuplicateFiles')
-    .addItem('4. システム接続・フォルダ確認', 'checkSystemStatus')
-    .addToUi();
-}
 
 /**
  * 過去に生成されたフォーム・シート・フォルダの完全クリーンアップ
@@ -711,76 +698,38 @@ function getDeliverablesFolder_() {
 }
 
 /**
- * 成果物フォルダから生成済みWordファイルを紐付けてGmail返信下書きを作成
- * （agy_deliverables > patient-info-request-system 優先、見つからなければDrive全体フォールバック）
+ * スプレッドシートのフォルダ表示およびプロパティを成果物フォルダに同期
  */
-function createDeliveryDraftsForReadyRows() {
-  const prop = PropertiesService.getScriptProperties();
-  const ssId = prop.getProperty('SPREADSHEET_ID');
-  
-  if (!ssId) {
-    showUiAlertSafe_('エラー: スクリプトプロパティ（SPREADSHEET_ID）が設定されていません。');
-    return;
-  }
-
-  const ss = SpreadsheetApp.openById(ssId);
-  const queueSheet = ss.getSheetByName('依頼管理キュー');
-  if (!queueSheet) {
-    showUiAlertSafe_('エラー: 「依頼管理キュー」シートが見つかりません。');
-    return;
-  }
-
-  // 成果物フォルダ（agy_deliverables > patient-info-request-system）を探索
-  const deliverablesFolder = getDeliverablesFolder_();
-  const fileMap = {}; // requestId -> file
-
-  if (deliverablesFolder) {
-    Logger.log(`成果物フォルダを使用: ${deliverablesFolder.getName()} (URL: ${deliverablesFolder.getUrl()})`);
-    const files = deliverablesFolder.getFiles();
-    while (files.hasNext()) {
-      const file = files.next();
-      if (file.isTrashed()) continue;
-      const match = file.getName().match(/REQ-\d{8}-[A-Za-z0-9]+/);
-      if (match) {
-        fileMap[match[0]] = file;
+function syncDeliverablesFolderUrl_() {
+  try {
+    const prop = PropertiesService.getScriptProperties();
+    const folder = getDeliverablesFolder_();
+    if (folder) {
+      const url = folder.getUrl();
+      prop.setProperty('DRIVE_FOLDER_URL', url);
+      prop.setProperty('DELIVERABLES_FOLDER_ID', folder.getId());
+      
+      const ssId = prop.getProperty('SPREADSHEET_ID');
+      if (ssId) {
+        const ss = SpreadsheetApp.openById(ssId);
+        const dashSheet = ss.getSheetByName('集計ダッシュボード');
+        if (dashSheet) {
+          dashSheet.getRange('A8:B8').setValues([['成果物フォルダ（自動同期先）', url]]);
+        }
       }
+      return url;
     }
-  } else {
-    Logger.log('成果物フォルダ未検出。Drive全体検索フォールバックで対応します。');
+  } catch (e) {
+    Logger.log('syncDeliverablesFolderUrl_ エラー: ' + e.toString());
   }
+  return '';
+}
 
-  const data = queueSheet.getDataRange().getValues();
-  let createdCount = 0;
-
-  for (let r = 1; r < data.length; r++) {
-    const reqId = data[r][0];
-    const status = data[r][2];
-    const docName = data[r][3];
-    const facility = data[r][4];
-    const email = data[r][5];
-    const procedure = data[r][6];
-
-    // 1. 成果物フォルダから探す
-    let targetFile = fileMap[reqId];
-    if (targetFile) {
-      Logger.log(`成果物フォルダからファイルを発見: ${targetFile.getName()}`);
-    }
-
-    // 2. なければDrive全体から受付IDでフォールバック検索
-    if (!targetFile && reqId) {
-      const globalSearch = DriveApp.searchFiles(`title contains '${reqId}' and trashed = false`);
-      if (globalSearch.hasNext()) {
-        targetFile = globalSearch.next();
-        Logger.log(`Drive全体検索でファイルを発見: ${targetFile.getName()}`);
-      }
-    }
-
-    // Word生成待ちの行に対して、Driveに一致するファイルが存在する場合
-    if (status.indexOf('Word生成待') !== -1 && targetFile) {
-      const file = targetFile;
-      const subject = `【完成Word納品】${procedure} 手術説明書ドラフト（受付ID: ${reqId}）`;
-      const body = 
-`${docName} 先生
+/**
+ * 納品用Gmail返信メール本文を生成
+ */
+function buildDeliveryEmailBody_(procedure, docName, facility, reqId, fileName) {
+  return `${docName} 先生
 （${facility}）
 
 お疲れ様です。手術説明文書作成システム事務局です。
@@ -791,7 +740,7 @@ function createDeliveryDraftsForReadyRows() {
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 ■ 添付ファイル
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
-・${file.getName()}
+・${fileName}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 ■ 医療安全・臨床使用にあたってのお願い（Human Checkの実施）
@@ -806,22 +755,151 @@ function createDeliveryDraftsForReadyRows() {
 --------------------------------------------------
 手術説明文書作成システム 事務局
 --------------------------------------------------`;
+}
 
-      // 誤送信防止のため「Gmail下書き作成」を実施
-      GmailApp.createDraft(email, subject, body, {
-        attachments: [file.getAs(MimeType.MICROSOFT_WORD)]
-      });
-
-      // シートを更新
-      const nowStr = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm');
-      queueSheet.getRange(r + 1, 3).setValue('下書き作成済(確認後送信)');
-      queueSheet.getRange(r + 1, 9).setValue(file.getUrl());
-      queueSheet.getRange(r + 1, 10).setValue(nowStr);
-      createdCount++;
+/**
+ * 下書き作成を実行するコアAPI（Webアプリおよびスプレッドシート共通）
+ * @param {string} requestId - 特定の依頼のみ作成する場合の受付ID（scope='single'時）
+ * @param {string} scope - 'single'（指定IDのみ）または 'all'（Word生成待ち全件）
+ * @return {Object} 処理結果オブジェクト
+ */
+function handleCreateDraftApi_(requestId, scope) {
+  try {
+    const prop = PropertiesService.getScriptProperties();
+    const ssId = prop.getProperty('SPREADSHEET_ID');
+    if (!ssId) {
+      return { success: false, message: 'システムエラー: SPREADSHEET_ID が未設定です。' };
     }
-  }
 
-  showUiAlertSafe_(`処理完了: ${createdCount} 件のGmail返信下書きを作成しました。\nGmailの「下書き」トレイをご確認ください。`);
+    const ss = SpreadsheetApp.openById(ssId);
+    const queueSheet = ss.getSheetByName('依頼管理キュー');
+    if (!queueSheet) {
+      return { success: false, message: 'システムエラー: 「依頼管理キュー」シートが見つかりません。' };
+    }
+
+    // フォルダ同期＆ファイルキャッシュ構築
+    syncDeliverablesFolderUrl_();
+    const folder = getDeliverablesFolder_();
+    const fileMap = {};
+    if (folder) {
+      const files = folder.getFiles();
+      while (files.hasNext()) {
+        const f = files.next();
+        if (f.isTrashed()) continue;
+        const match = f.getName().match(/REQ-\d{8}-[A-Za-z0-9]+/);
+        if (match) {
+          fileMap[match[0]] = f;
+        }
+      }
+    }
+
+    const data = queueSheet.getDataRange().getValues();
+    const items = [];
+    let createdCount = 0;
+    let skippedCount = 0;
+    const nowStr = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm');
+
+    for (let r = 1; r < data.length; r++) {
+      const rowReqId = String(data[r][0]).trim();
+      const status = String(data[r][2]).trim();
+      const docName = data[r][3];
+      const facility = data[r][4];
+      const email = data[r][5];
+      const procedure = data[r][6];
+
+      // スコープに応じた判定
+      const isTarget = (scope === 'single')
+        ? (rowReqId === requestId)
+        : (status.indexOf('Word生成待') !== -1);
+
+      if (!isTarget) continue;
+
+      // 1. 成果物フォルダから探す
+      let targetFile = fileMap[rowReqId];
+
+      // 2. なければDrive全体検索フォールバック
+      if (!targetFile && rowReqId) {
+        const globalSearch = DriveApp.searchFiles(`title contains '${rowReqId}' and trashed = false`);
+        if (globalSearch.hasNext()) {
+          targetFile = globalSearch.next();
+          Logger.log(`Drive全体検索でファイルを発見: ${targetFile.getName()}`);
+        }
+      }
+
+      if (targetFile) {
+        const subject = `【完成Word納品】${procedure} 手術説明書ドラフト（受付ID: ${rowReqId}）`;
+        const body = buildDeliveryEmailBody_(procedure, docName, facility, rowReqId, targetFile.getName());
+
+        GmailApp.createDraft(email, subject, body, {
+          attachments: [targetFile.getAs(MimeType.MICROSOFT_WORD)]
+        });
+
+        // シート更新
+        queueSheet.getRange(r + 1, 3).setValue('下書き作成済(確認後送信)');
+        queueSheet.getRange(r + 1, 9).setValue(targetFile.getUrl());
+        queueSheet.getRange(r + 1, 10).setValue(nowStr);
+
+        items.push({
+          requestId: rowReqId,
+          doctorName: docName,
+          facility: facility,
+          procedureName: procedure,
+          fileName: targetFile.getName(),
+          fileUrl: targetFile.getUrl()
+        });
+        createdCount++;
+      } else {
+        skippedCount++;
+      }
+    }
+
+    if (createdCount === 0) {
+      if (scope === 'single') {
+        return {
+          success: false,
+          scope: scope,
+          createdCount: 0,
+          message: `受付ID「${requestId}」のWordファイルが成果物フォルダ（agy_deliverables > patient-info-request-system）に見つかりませんでした。ローカルPCで生成され、Google Driveに同期されているかご確認ください。`
+        };
+      } else {
+        return {
+          success: false,
+          scope: scope,
+          createdCount: 0,
+          skippedCount: skippedCount,
+          message: `Word生成待ちの依頼（${skippedCount} 件）に対応するWordファイルが成果物フォルダに見つかりませんでした。`
+        };
+      }
+    }
+
+    const message = (scope === 'single')
+      ? `【下書き作成完了】${items[0].procedureName}（${items[0].doctorName} 先生）のGmail下書きを作成しました！（添付: ${items[0].fileName}）`
+      : `【一括作成完了】計 ${createdCount} 件のGmail下書きを作成しました！${skippedCount > 0 ? `（Word未検出の ${skippedCount} 件はスキップ）` : ''}`;
+
+    return {
+      success: true,
+      scope: scope,
+      createdCount: createdCount,
+      skippedCount: skippedCount,
+      message: message,
+      items: items
+    };
+
+  } catch (err) {
+    Logger.log('handleCreateDraftApi_ エラー: ' + err.toString());
+    return {
+      success: false,
+      message: '下書き作成処理中にエラーが発生しました: ' + err.toString()
+    };
+  }
+}
+
+/**
+ * 成果物フォルダから生成済みWordファイルを紐付けてGmail返信下書きを一括作成（スプレッドシート用）
+ */
+function createDeliveryDraftsForReadyRows() {
+  const result = handleCreateDraftApi_('', 'all');
+  showUiAlertSafe_(result.message);
 }
 
 /**
@@ -954,7 +1032,16 @@ function setWebAppUrlManually() {
 function doGet(e) {
   const requestId = (e && e.parameter && e.parameter.id) ? e.parameter.id.trim() : '';
   const mode = (e && e.parameter && e.parameter.mode) ? e.parameter.mode.trim().toLowerCase() : '';
-  
+  const action = (e && e.parameter && e.parameter.action) ? e.parameter.action.trim().toLowerCase() : '';
+  const scope = (e && e.parameter && e.parameter.scope) ? e.parameter.scope.trim().toLowerCase() : 'single';
+
+  // 下書き作成APIエンドポイント（Webアプリからの非同期呼び出し対応）
+  if (action === 'create_draft') {
+    const apiResult = handleCreateDraftApi_(requestId, scope);
+    return ContentService.createTextOutput(JSON.stringify(apiResult))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
   if (!requestId) {
     return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_('受付IDが指定されていません。'))
       .setTitle('エラー - 説明書プロンプト')
@@ -1038,7 +1125,7 @@ function buildJsonViewerHtml_(payload) {
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>${escapeHtml_(reqId)} - JSON取得</title>
+  <title>${escapeHtml_(reqId)} - 管理者コンソール</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -1087,11 +1174,11 @@ function buildJsonViewerHtml_(payload) {
       width: 100%;
       background: #2563EB;
       color: #FFFFFF;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
       border: none;
       border-radius: 14px;
-      padding: 18px 16px;
+      padding: 16px;
       cursor: pointer;
       box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
       transition: all 0.2s ease;
@@ -1116,9 +1203,133 @@ function buildJsonViewerHtml_(payload) {
       font-weight: 600;
       border-radius: 10px;
       padding: 10px 14px;
-      margin: 12px 0 16px 0;
+      margin: 10px 0 16px 0;
       text-align: center;
       display: none;
+    }
+    .draft-card {
+      background: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 16px;
+      margin: 16px 0;
+    }
+    .card-heading {
+      font-size: 14px;
+      font-weight: 700;
+      color: #F1F5F9;
+      margin: 0 0 6px 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card-desc {
+      font-size: 12px;
+      color: #94A3B8;
+      margin: 0 0 12px 0;
+      line-height: 1.4;
+    }
+    .btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .action-btn {
+      width: 100%;
+      padding: 14px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+      border: none;
+    }
+    .action-btn:active {
+      transform: scale(0.98);
+    }
+    .action-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-single {
+      background: #0284C7;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+    }
+    .btn-single:hover {
+      background: #0369A1;
+    }
+    .btn-all {
+      background: #334155;
+      color: #F8FAFC;
+      border: 1px solid #475569;
+    }
+    .btn-all:hover {
+      background: #475569;
+    }
+    .spinner {
+      display: none;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-radius: 50%;
+      border-top-color: #FFFFFF;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .result-panel {
+      display: none;
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .result-success {
+      background: rgba(22, 163, 74, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #86EFAC;
+    }
+    .result-warning {
+      background: rgba(234, 179, 8, 0.15);
+      border: 1px solid rgba(234, 179, 8, 0.4);
+      color: #FDE047;
+    }
+    .result-error {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #FCA5A5;
+    }
+    .result-title {
+      font-weight: 800;
+      font-size: 14px;
+      margin-bottom: 6px;
+    }
+    .result-list {
+      margin: 8px 0;
+      padding-left: 20px;
+      font-size: 12px;
+    }
+    .result-list li {
+      margin-bottom: 4px;
+    }
+    .open-gmail-btn {
+      display: inline-block;
+      margin-top: 10px;
+      background: #16A34A;
+      color: #FFFFFF;
+      text-decoration: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 12px;
+      text-align: center;
     }
     .preview-card {
       background: #1E293B;
@@ -1160,21 +1371,56 @@ function buildJsonViewerHtml_(payload) {
 <body>
   <div class="container">
     <div class="header-card">
-      <span class="badge">管理者専用：ローカル処理用JSON</span>
+      <span class="badge">管理者専用：作成・納品コンソール</span>
       <h1 class="title">${escapeHtml_(procedure)}</h1>
       <p class="meta">${escapeHtml_(facility)} ${escapeHtml_(doctor)} 先生 （受付ID: ${escapeHtml_(reqId)}）</p>
     </div>
 
-    <!-- 特大ワンタップコピーボタン -->
+    <!-- ステップ1: JSONコピー -->
     <button id="copyBtn" class="copy-btn" onclick="copyJson()">
       <span id="btnIcon">📋</span>
       <span id="btnText">JSONをワンタップでコピー</span>
     </button>
 
     <div id="hintBox" class="hint-box">
-      ✅ コピー完了！そのままAIチャット（Antigravity等）に貼り付けてください。
+      ✅ コピー完了！そのままAIチャット（Antigravity等）に貼り付けてWord作成を行ってください。
     </div>
 
+    <!-- ステップ2: 納品用Gmail下書き作成 -->
+    <div class="draft-card">
+      <div class="card-heading">📬 納品用Gmail返信下書きを作成</div>
+      <p class="card-desc">
+        ローカルでWord生成（<code>_deliverables/</code> に自動同期）後、ボタンを押すとファイルを添付した返信下書きが自動作成されます。
+      </p>
+
+      <div class="btn-group">
+        <button id="singleBtn" class="action-btn btn-single" onclick="executeDraft('single')">
+          <span class="spinner" id="singleSpinner"></span>
+          <span id="singleIcon">✉️</span>
+          <span id="singleText">この依頼の下書きを作成（${escapeHtml_(reqId)}）</span>
+        </button>
+
+        <button id="allBtn" class="action-btn btn-all" onclick="executeDraft('all')">
+          <span class="spinner" id="allSpinner"></span>
+          <span id="allIcon">📦</span>
+          <span id="allText">成果物がある全依頼を一括下書き作成</span>
+        </button>
+      </div>
+
+      <!-- 処理結果フィードバック領域 -->
+      <div id="resultPanel" class="result-panel">
+        <div id="resultTitle" class="result-title"></div>
+        <div id="resultMessage"></div>
+        <ul id="resultList" class="result-list" style="display:none;"></ul>
+        <div id="resultAction" style="display:none;">
+          <a href="https://mail.google.com/mail/u/0/#drafts" target="_blank" class="open-gmail-btn">
+            📬 Gmailの「下書き」トレイを開く
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- データプレビュー -->
     <div class="preview-card">
       <div class="preview-title">
         <span>データプレビュー</span>
@@ -1191,6 +1437,7 @@ function buildJsonViewerHtml_(payload) {
   <textarea id="hiddenArea" style="position:absolute;left:-9999px;">${escapeHtml_(jsonStr)}</textarea>
 
   <script>
+    const RAW_REQ_ID = ${JSON.stringify(reqId)};
     const RAW_JSON = ${JSON.stringify(jsonStr)};
 
     function copyJson() {
@@ -1226,6 +1473,111 @@ function buildJsonViewerHtml_(payload) {
           alert('コピーに失敗しました。プレビューから手動で選択してください。');
         }
       }
+    }
+
+    function executeDraft(scope) {
+      const singleBtn = document.getElementById('singleBtn');
+      const allBtn = document.getElementById('allBtn');
+      const singleText = document.getElementById('singleText');
+      const allText = document.getElementById('allText');
+      const singleIcon = document.getElementById('singleIcon');
+      const allIcon = document.getElementById('allIcon');
+      const singleSpinner = document.getElementById('singleSpinner');
+      const allSpinner = document.getElementById('allSpinner');
+      const panel = document.getElementById('resultPanel');
+
+      // UIを処理中状態に移行
+      singleBtn.disabled = true;
+      allBtn.disabled = true;
+      panel.style.display = 'none';
+
+      if (scope === 'single') {
+        singleIcon.style.display = 'none';
+        singleSpinner.style.display = 'inline-block';
+        singleText.textContent = '下書きを作成中...';
+      } else {
+        allIcon.style.display = 'none';
+        allSpinner.style.display = 'inline-block';
+        allText.textContent = '全依頼を探索・一括作成中...';
+      }
+
+      function handleResponse(res) {
+        resetButtons();
+        panel.style.display = 'block';
+        panel.className = 'result-panel ' + (res.success ? 'result-success' : 'result-warning');
+        
+        const titleEl = document.getElementById('resultTitle');
+        const msgEl = document.getElementById('resultMessage');
+        const listEl = document.getElementById('resultList');
+        const actionEl = document.getElementById('resultAction');
+
+        titleEl.textContent = res.success ? '✅ 下書き作成完了' : '⚠️ 下書き未作成';
+        msgEl.textContent = res.message || '';
+
+        listEl.innerHTML = '';
+        if (res.items && res.items.length > 0) {
+          listEl.style.display = 'block';
+          res.items.forEach(function(item) {
+            const li = document.createElement('li');
+            li.innerHTML = '<strong>' + escapeHtmlClient(item.doctorName) + ' 先生</strong>（' + escapeHtmlClient(item.procedureName) + '）<br>' +
+                           '<span style="color:#94A3B8;font-size:11px;">添付: ' + escapeHtmlClient(item.fileName) + '</span>';
+            listEl.appendChild(li);
+          });
+        } else {
+          listEl.style.display = 'none';
+        }
+
+        actionEl.style.display = res.success ? 'block' : 'none';
+
+        if (navigator.vibrate) {
+          navigator.vibrate(res.success ? [50, 50, 50] : [200]);
+        }
+      }
+
+      function handleError(err) {
+        resetButtons();
+        panel.style.display = 'block';
+        panel.className = 'result-panel result-error';
+        document.getElementById('resultTitle').textContent = '❌ 通信エラー';
+        document.getElementById('resultMessage').textContent = err.message || err.toString();
+        document.getElementById('resultList').style.display = 'none';
+        document.getElementById('resultAction').style.display = 'none';
+      }
+
+      function resetButtons() {
+        singleBtn.disabled = false;
+        allBtn.disabled = false;
+        singleIcon.style.display = 'inline';
+        allIcon.style.display = 'inline';
+        singleSpinner.style.display = 'none';
+        allSpinner.style.display = 'none';
+        singleText.textContent = 'この依頼の下書きを作成（' + RAW_REQ_ID + '）';
+        allText.textContent = '成果物がある全依頼を一括下書き作成';
+      }
+
+      // google.script.run または fetch でAPI呼び出し
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(handleResponse)
+          .withFailureHandler(handleError)
+          .handleCreateDraftApi_(RAW_REQ_ID, scope);
+      } else {
+        const url = window.location.pathname + '?id=' + encodeURIComponent(RAW_REQ_ID) + '&action=create_draft&scope=' + encodeURIComponent(scope);
+        fetch(url)
+          .then(function(r) { return r.json(); })
+          .then(handleResponse)
+          .catch(handleError);
+      }
+    }
+
+    function escapeHtmlClient(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
   </script>
 </body>
