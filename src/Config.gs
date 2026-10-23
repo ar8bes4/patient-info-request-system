@@ -10,7 +10,7 @@ const APP_CONFIG = {
   FORM_TITLE: '【耳鼻咽喉科】手術・処置説明文書 作成リクエストフォーム（登録医限定）',
   SPREADSHEET_TITLE: '【管理台帳】手術説明書作成リクエスト＆配信キュー',
   DRIVE_FOLDER_NAME: '【生成Word保管】手術説明書リクエスト',
-  DEFAULT_WEBAPP_URL: 'https://script.google.com/macros/s/AKfycbx6f_jF3r7YIN8iqJ_YUz-ego9Y7qYrbIkVLQ5sxqU5v3AGBNn7Lu4VKw1k1GmGJBga/exec',
+  DEFAULT_WEBAPP_URL: 'https://script.google.com/macros/s/AKfycby8YVQmqdX1hDo7Uydx6jPu3IPHXJzSIqezQRoDuGgy9BOR4hUXSD6-1ozXlknooObH/exec',
   
   // 主要術式・説明文書一覧（Patient-information 14術式を網羅）
   PROCEDURES: [

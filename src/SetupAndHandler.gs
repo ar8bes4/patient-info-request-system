@@ -610,12 +610,30 @@ ${webAppUrl ? `冒頭の専用URLを開き、` : ''}画面の「📋 プロン�
     GmailApp.sendEmail(requestPayload.doctorEmail, mailSubject, mailBody);
     Logger.log(`トラックA XMLプロンプト送信完了: ${requestPayload.doctorEmail}`);
 
-    // 管理者への通知
+    // 管理者への通知（スプレッドシートを開かずに済むようURLとJSONを記載）
     const adminEmail = getAdminEmail_();
+    const adminJsonUrl = getWebAppUrl_(requestId, 'json');
+    const adminBody = 
+`新しい手術説明書リクエストがありました。
+
+受付ID: ${requestId}
+施設: ${requestPayload.facility}
+医師: ${requestPayload.doctorName} 先生
+術式: ${procedureName}
+
+${adminJsonUrl ? `🔗 ワンタップでJSONをコピーする専用画面を開く：\n${adminJsonUrl}\n\n` : ''}━━━━━━━━━━━━━━━━━━━━━━━━━━
+▼ ローカル処理用 JSON（メール本文から直接コピーする場合）
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+${JSON.stringify(requestPayload)}
+
+--------------------------------------------------
+※スプレッドシート管理台帳：
+${ss.getUrl()}`;
+
     GmailApp.sendEmail(
       adminEmail,
       `【新規依頼】${requestPayload.facility} ${requestPayload.doctorName}先生（${requestId}）`,
-      `新しい手術説明書リクエストがありました。\n\n受付ID: ${requestId}\n施設: ${requestPayload.facility}\n医師: ${requestPayload.doctorName} 先生\n術式: ${procedureName}\n\nスプレッドシートの「依頼管理キュー」シートよりJSONを取得し、ローカル環境でWord組版を実行してください。\n${ss.getUrl()}`
+      adminBody
     );
 
   } catch (err) {
@@ -799,9 +817,9 @@ function sanitizeSheetCell_(val) {
 }
 
 /**
- * WebアプリのベースURLを取得し、受付ID付きのURLを生成
+ * WebアプリのベースURLを取得し、受付ID付きのURLを生成（mode指定可能）
  */
-function getWebAppUrl_(requestId) {
+function getWebAppUrl_(requestId, mode) {
   const prop = PropertiesService.getScriptProperties();
   let base = prop.getProperty('WEBAPP_URL') || (typeof APP_CONFIG !== 'undefined' ? APP_CONFIG.DEFAULT_WEBAPP_URL : '');
   if (!base) {
@@ -812,7 +830,11 @@ function getWebAppUrl_(requestId) {
     }
   }
   if (!base) return '';
-  return `${base}?id=${encodeURIComponent(requestId || '')}`;
+  let url = `${base}?id=${encodeURIComponent(requestId || '')}`;
+  if (mode) {
+    url += `&mode=${encodeURIComponent(mode)}`;
+  }
+  return url;
 }
 
 /**
@@ -845,6 +867,7 @@ function setWebAppUrlManually() {
  */
 function doGet(e) {
   const requestId = (e && e.parameter && e.parameter.id) ? e.parameter.id.trim() : '';
+  const mode = (e && e.parameter && e.parameter.mode) ? e.parameter.mode.trim().toLowerCase() : '';
   
   if (!requestId) {
     return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_('受付IDが指定されていません。'))
@@ -891,7 +914,15 @@ function doGet(e) {
         .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
     }
 
-    // 最新規約に基づきXMLプロンプトを動的生成
+    // 管理者用JSONビュー
+    if (mode === 'json') {
+      const jsonHtml = buildJsonViewerHtml_(targetPayload);
+      return HtmlService.createHtmlOutput(jsonHtml)
+        .setTitle(`${targetPayload.procedureName || '依頼'} - JSON取得`)
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+    }
+
+    // 通常の依頼医師用XMLプロンプトビュー
     const xmlPrompt = buildXmlPrompt_(targetPayload);
     const htmlContent = buildPromptViewerHtml_(targetPayload, xmlPrompt);
 
@@ -904,6 +935,215 @@ function doGet(e) {
       .setTitle('エラー - 説明書プロンプト')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
   }
+}
+
+/**
+ * 管理者用 スマホ完全対応 ワンタップ・JSONコピー画面 HTML生成
+ */
+function buildJsonViewerHtml_(payload) {
+  const procedure = payload.procedureName || '手術説明書';
+  const facility = payload.facility || '';
+  const doctor = payload.doctorName || '';
+  const reqId = payload.requestId || '';
+  const jsonStr = JSON.stringify(payload);
+  const prettyJsonStr = JSON.stringify(payload, null, 2);
+
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml_(reqId)} - JSON取得</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: #0F172A;
+      color: #F8FAFC;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 560px;
+      margin: 0 auto;
+    }
+    .header-card {
+      background: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #38BDF8;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #FFFFFF;
+      margin: 0 0 4px 0;
+    }
+    .meta {
+      font-size: 12px;
+      color: #94A3B8;
+      margin: 0;
+    }
+    .copy-btn {
+      width: 100%;
+      background: #2563EB;
+      color: #FFFFFF;
+      font-size: 18px;
+      font-weight: 700;
+      border: none;
+      border-radius: 14px;
+      padding: 18px 16px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .copy-btn:active {
+      transform: scale(0.98);
+      background: #1D4ED8;
+    }
+    .copy-btn.copied {
+      background: #16A34A;
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.4);
+    }
+    .hint-box {
+      background: rgba(22, 163, 74, 0.15);
+      border: 1px solid rgba(22, 163, 74, 0.4);
+      color: #4ADE80;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin: 12px 0 16px 0;
+      text-align: center;
+      display: none;
+    }
+    .preview-card {
+      background: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+    }
+    .preview-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94A3B8;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    pre {
+      margin: 0;
+      padding: 12px;
+      background: #090D16;
+      border-radius: 8px;
+      border: 1px solid #1E293B;
+      color: #38BDF8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .footer {
+      text-align: center;
+      font-size: 11px;
+      color: #64748B;
+      margin-top: 24px;
+      padding-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-card">
+      <span class="badge">管理者専用：ローカル処理用JSON</span>
+      <h1 class="title">${escapeHtml_(procedure)}</h1>
+      <p class="meta">${escapeHtml_(facility)} ${escapeHtml_(doctor)} 先生 （受付ID: ${escapeHtml_(reqId)}）</p>
+    </div>
+
+    <!-- 特大ワンタップコピーボタン -->
+    <button id="copyBtn" class="copy-btn" onclick="copyJson()">
+      <span id="btnIcon">📋</span>
+      <span id="btnText">JSONをワンタップでコピー</span>
+    </button>
+
+    <div id="hintBox" class="hint-box">
+      ✅ コピー完了！そのままAIチャット（Antigravity等）に貼り付けてください。
+    </div>
+
+    <div class="preview-card">
+      <div class="preview-title">
+        <span>データプレビュー</span>
+        <span>${escapeHtml_(reqId)}</span>
+      </div>
+      <pre><code>${escapeHtml_(prettyJsonStr)}</code></pre>
+    </div>
+
+    <div class="footer">
+      説明文書作成システム 管理ツール
+    </div>
+  </div>
+
+  <textarea id="hiddenArea" style="position:absolute;left:-9999px;">${escapeHtml_(jsonStr)}</textarea>
+
+  <script>
+    const RAW_JSON = ${JSON.stringify(jsonStr)};
+
+    function copyJson() {
+      const btn = document.getElementById('copyBtn');
+      const btnText = document.getElementById('btnText');
+      const btnIcon = document.getElementById('btnIcon');
+      const hint = document.getElementById('hintBox');
+
+      function onSuccess() {
+        btn.classList.add('copied');
+        btnIcon.textContent = '✅';
+        btnText.textContent = 'コピー完了！そのままAIに貼り付けてください';
+        hint.style.display = 'block';
+        if (navigator.vibrate) {
+          navigator.vibrate(50);
+        }
+      }
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(RAW_JSON).then(onSuccess).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+
+      function fallbackCopy() {
+        try {
+          const area = document.getElementById('hiddenArea');
+          area.select();
+          area.setSelectionRange(0, 99999);
+          const ok = document.execCommand('copy');
+          if (ok) onSuccess();
+        } catch (e) {
+          alert('コピーに失敗しました。プレビューから手動で選択してください。');
+        }
+      }
+    }
+  </script>
+</body>
+</html>`;
 }
 
 /**
