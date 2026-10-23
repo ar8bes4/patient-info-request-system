@@ -1430,7 +1430,8 @@ function buildJsonViewerHtml_(payload) {
     </div>
 
     <div class="footer">
-      説明文書作成システム 管理ツール
+      説明文書作成システム 管理ツール<br>
+      <span style="opacity:0.75;font-size:10px;">Version ${escapeHtml_(APP_CONFIG.APP_VERSION)} (${escapeHtml_(APP_CONFIG.DEPLOY_VERSION)}) | 最終更新: ${escapeHtml_(APP_CONFIG.UPDATED_AT)}</span>
     </div>
   </div>
 
@@ -1793,6 +1794,7 @@ function buildPromptViewerHtml_(payload, xmlPrompt) {
 
     <div class="footer">
       磐田市立総合病院 耳鼻咽喉科 手術説明文書作成システム<br>
+      <span style="opacity:0.75;font-size:10px;">Version ${escapeHtml_(APP_CONFIG.APP_VERSION)} (${escapeHtml_(APP_CONFIG.DEPLOY_VERSION)}) | 最終更新: ${escapeHtml_(APP_CONFIG.UPDATED_AT)}</span><br>
       ※患者説明に使用する前に、必ず医師ご自身の最終確認を行ってください。
     </div>
   </div>
