@@ -3,9 +3,9 @@
  */
 const APP_CONFIG = {
   APP_NAME: '他施設展開 手術説明書リクエスト＆デュアルトラック提供システム',
-  APP_VERSION: 'v1.6.1',
+  APP_VERSION: 'v1.6.2',
   UPDATED_AT: '2026-10-23',
-  DEPLOY_VERSION: '@13',
+  DEPLOY_VERSION: '@14',
   
   // フォーム・シート設定
   FORM_TITLE: '【耳鼻咽喉科】手術・処置説明文書 作成リクエストフォーム（登録医限定）',

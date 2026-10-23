@@ -1218,6 +1218,22 @@ function buildJsonViewerHtml_(payload) {
   const jsonStr = JSON.stringify(payload);
   const prettyJsonStr = JSON.stringify(payload, null, 2);
 
+  const cleanProc = procedure.replace(/[\/\\:*?"<>|]/g, '_').trim();
+  const cleanFac = (facility || '医療機関').replace(/[\/\\:*?"<>|]/g, '_').trim();
+  const targetDocxName = `${reqId}_${cleanFac}_${cleanProc}.docx`;
+
+  const aiPromptText = 
+`以下の手術説明書作成リクエストJSONに基づき、患者説明文書（Markdown正本およびA4組版Wordファイル）を作成してください。
+
+【重要：成果物Wordファイルの保存先】
+Google Drive自動同期およびGmail納品下書き連携のため、生成されたWordファイル（.docx）は必ず以下のパスに配置してください：
+_deliverables/patient-info-request-system/${targetDocxName}
+
+（あわせて 40_Operation/patient-info-request-system/output/${targetDocxName} にも配置してください）
+
+▼ リクエストJSON:
+${prettyJsonStr}`;
+
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -1473,14 +1489,20 @@ function buildJsonViewerHtml_(payload) {
       <p class="meta">${escapeHtml_(facility)} ${escapeHtml_(doctor)} 先生 （受付ID: ${escapeHtml_(reqId)}）</p>
     </div>
 
-    <!-- ステップ1: JSONコピー -->
-    <button id="copyBtn" class="copy-btn" onclick="copyJson()">
+    <!-- ステップ1: AI作成指示プロンプト（保存先指定＆JSON付き）コピー -->
+    <button id="copyAiBtn" class="copy-btn" onclick="copyAiPrompt()">
       <span id="btnIcon">📋</span>
-      <span id="btnText">JSONをワンタップでコピー</span>
+      <span id="btnText">AI作成指示（保存先指定＆JSON）をコピー</span>
     </button>
 
+    <div style="text-align:center;margin-top:8px;">
+      <button onclick="copyRawJson()" style="background:transparent;border:none;color:#94A3B8;font-size:12px;cursor:pointer;text-decoration:underline;">
+        { } 生JSONのみをコピーする場合はこちら
+      </button>
+    </div>
+
     <div id="hintBox" class="hint-box">
-      ✅ コピー完了！そのままAIチャット（Antigravity等）に貼り付けてWord作成を行ってください。
+      ✅ コピー完了！別のAIチャット（Antigravity等）に貼り付けると、自動的に <code>_deliverables/</code> にWordが配置されます。
     </div>
 
     <!-- ステップ2: 納品用Gmail下書き作成 -->
@@ -1532,14 +1554,16 @@ function buildJsonViewerHtml_(payload) {
     </div>
   </div>
 
-  <textarea id="hiddenArea" style="position:absolute;left:-9999px;">${escapeHtml_(jsonStr)}</textarea>
+  <textarea id="hiddenArea" style="position:absolute;left:-9999px;">${escapeHtml_(aiPromptText)}</textarea>
+  <textarea id="hiddenJsonArea" style="position:absolute;left:-9999px;">${escapeHtml_(jsonStr)}</textarea>
 
   <script>
     const RAW_REQ_ID = ${JSON.stringify(reqId)};
     const RAW_JSON = ${JSON.stringify(jsonStr)};
+    const AI_PROMPT = ${JSON.stringify(aiPromptText)};
 
-    function copyJson() {
-      const btn = document.getElementById('copyBtn');
+    function copyAiPrompt() {
+      const btn = document.getElementById('copyAiBtn');
       const btnText = document.getElementById('btnText');
       const btnIcon = document.getElementById('btnIcon');
       const hint = document.getElementById('hintBox');
@@ -1547,29 +1571,49 @@ function buildJsonViewerHtml_(payload) {
       function onSuccess() {
         btn.classList.add('copied');
         btnIcon.textContent = '✅';
-        btnText.textContent = 'コピー完了！そのままAIに貼り付けてください';
+        btnText.textContent = 'コピー完了！別のAIに貼り付けてください';
         hint.style.display = 'block';
-        if (navigator.vibrate) {
-          navigator.vibrate(50);
-        }
+        hint.innerHTML = '✅ <strong>AI作成指示（保存先指定付き）をコピーしました！</strong><br>別のAIチャットに貼り付けると、自動的に <code>_deliverables/</code> へWordが生成・配置されます。';
+        if (navigator.vibrate) navigator.vibrate(50);
       }
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(RAW_JSON).then(onSuccess).catch(fallbackCopy);
+        navigator.clipboard.writeText(AI_PROMPT).then(onSuccess).catch(fallback);
       } else {
-        fallbackCopy();
+        fallback();
       }
 
-      function fallbackCopy() {
+      function fallback() {
         try {
           const area = document.getElementById('hiddenArea');
           area.select();
           area.setSelectionRange(0, 99999);
-          const ok = document.execCommand('copy');
-          if (ok) onSuccess();
+          if (document.execCommand('copy')) onSuccess();
         } catch (e) {
           alert('コピーに失敗しました。プレビューから手動で選択してください。');
         }
+      }
+    }
+
+    function copyRawJson() {
+      const hint = document.getElementById('hintBox');
+      function onSuccess() {
+        hint.style.display = 'block';
+        hint.innerHTML = '✅ <strong>生JSONをコピーしました！</strong>';
+        if (navigator.vibrate) navigator.vibrate(30);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(RAW_JSON).then(onSuccess).catch(fallback);
+      } else {
+        fallback();
+      }
+      function fallback() {
+        try {
+          const area = document.getElementById('hiddenJsonArea');
+          area.select();
+          area.setSelectionRange(0, 99999);
+          if (document.execCommand('copy')) onSuccess();
+        } catch (e) {}
       }
     }
 
