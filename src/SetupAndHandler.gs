@@ -121,6 +121,79 @@ function updateExistingFormToVerifiedEmail() {
 }
 
 /**
+ * 既存のGoogleフォームの設問7（同意チェック）を医療安全・免責・研究利用包括版に更新するマイグレーション関数
+ */
+function updateConsentQuestionInExistingForm() {
+  const prop = PropertiesService.getScriptProperties();
+  let formId = prop.getProperty('FORM_ID');
+  let form = null;
+
+  if (formId) {
+    try {
+      form = FormApp.openById(formId);
+    } catch (e) {
+      Logger.log('FORM_ID によるフォーム取得失敗: ' + e.toString());
+    }
+  }
+
+  // プロパティで見つからない場合は名称でDrive内を探索
+  if (!form) {
+    try {
+      const iter = DriveApp.getFilesByName(APP_CONFIG.FORM_TITLE);
+      while (iter.hasNext()) {
+        const file = iter.next();
+        if (!file.isTrashed()) {
+          form = FormApp.openById(file.getId());
+          prop.setProperty('FORM_ID', file.getId());
+          break;
+        }
+      }
+    } catch (e) {
+      Logger.log('名称検索によるフォーム取得失敗: ' + e.toString());
+    }
+  }
+
+  if (!form) {
+    Logger.log('エラー: 対象のGoogleフォームが見つかりませんでした。');
+    return;
+  }
+
+  const items = form.getItems(FormApp.ItemType.CHECKBOX);
+  let updated = false;
+
+  const newTitle = '【重要確認】医療安全・免責事項および個人健康情報（PHI）除外への同意';
+  const newHelp = 
+    '1. 【個人健康情報の除外】本フォームに特定の患者氏名、カルテ番号、生年月日、具体的な手術・受診予定日等の個人健康情報（PHI）を含めていないことを確認しました。\n' +
+    '2. 【医師の最終確認責任・免責】提供されるプロンプトおよびWord文書はAI支援による試作ドラフト（叩き台）であり、医学的正確性や自施設適合性を保証するものではありません。臨床使用にあたっては必ず担当医ご自身の責任において確認・修正・承認を行うものとし、運営者は使用に伴う一切の責任を負いません。\n' +
+    '3. 【提供体制（ベストエフォート）】Word文書の後送（トラックB）は試験的な無償提供であり、納期や全件対応を保証するものではありません。お急ぎの場合は即時提供のプロンプト（トラックA）をご活用ください。\n' +
+    '4. 【データの取り扱い・研究利用】ご入力いただいた情報および利用実績は、本システムの運用・改善、および個人・患者を特定しない統計的な学術研究・学会発表等に利用される場合があります。生成文書は貴院内において自由に改変・使用いただけます。';
+  const newChoices = ['上記のすべての事項（PHI除外、担当医による最終確認責任、免責事項、提供条件、データ取り扱い）を確認し、同意の上で作成を依頼します'];
+
+  for (let i = 0; i < items.length; i++) {
+    const cbItem = items[i].asCheckboxItem();
+    const title = cbItem.getTitle();
+    if (title.indexOf('重要確認') !== -1 || title.indexOf('PHI') !== -1 || title.indexOf('同意') !== -1) {
+      cbItem.setTitle(newTitle);
+      cbItem.setHelpText(newHelp);
+      cbItem.setChoiceValues(newChoices);
+      cbItem.setRequired(true);
+      updated = true;
+      Logger.log(`【成功】既存フォーム（${form.getTitle()}）の同意設問を包括版に更新しました！`);
+      break;
+    }
+  }
+
+  if (!updated) {
+    const newItem = form.addCheckboxItem();
+    newItem.setTitle(newTitle);
+    newItem.setHelpText(newHelp);
+    newItem.setChoiceValues(newChoices);
+    newItem.setRequired(true);
+    Logger.log(`【新規追加】フォーム末尾に包括的同意設問を追加しました！`);
+  }
+}
+
+/**
  * 既存のホワイトリストシートの所属施設名右隣（D列）に「診療科名」列を自動挿入・初期化するマイグレーション関数
  * （スプレッドシートを作り直さずに、現在のシートのまま診療科列を追加したい場合に実行してください）
  */
@@ -292,11 +365,16 @@ function setupRequestSystem() {
     .setHelpText('例：アナフィラキシー、皮疹、出血、神経麻痺、感染、再発、後遺症など、患者さんへ特に強調して伝えたいリスクがあればご記入ください。')
     .setRequired(false);
 
-  // 設問7: PHI（個人健康情報）非含有の確認チェック
+  // 設問7: 医療安全・免責・PHI除外・研究利用の包括的同意チェック
   form.addCheckboxItem()
-    .setTitle('【重要確認】個人健康情報（PHI）の除外同意')
-    .setHelpText('本フォームに特定の患者氏名、カルテ番号、生年月日、特定の手術・受診予定日を含めていないことを確認しました。')
-    .setChoiceValues(['上記を遵守し、個人情報を含まない定型説明文書として作成を依頼します'])
+    .setTitle('【重要確認】医療安全・免責事項および個人健康情報（PHI）除外への同意')
+    .setHelpText(
+      '1. 【個人健康情報の除外】本フォームに特定の患者氏名、カルテ番号、生年月日、具体的な手術・受診予定日等の個人健康情報（PHI）を含めていないことを確認しました。\n' +
+      '2. 【医師の最終確認責任・免責】提供されるプロンプトおよびWord文書はAI支援による試作ドラフト（叩き台）であり、医学的正確性や自施設適合性を保証するものではありません。臨床使用にあたっては必ず担当医ご自身の責任において確認・修正・承認を行うものとし、運営者は使用に伴う一切の責任を負いません。\n' +
+      '3. 【提供体制（ベストエフォート）】Word文書の後送（トラックB）は試験的な無償提供であり、納期や全件対応を保証するものではありません。お急ぎの場合は即時提供のプロンプト（トラックA）をご活用ください。\n' +
+      '4. 【データの取り扱い・研究利用】ご入力いただいた情報および利用実績は、本システムの運用・改善、および個人・患者を特定しない統計的な学術研究・学会発表等に利用される場合があります。生成文書は貴院内において自由に改変・使用いただけます。'
+    )
+    .setChoiceValues(['上記のすべての事項（PHI除外、担当医による最終確認責任、免責事項、提供条件、データ取り扱い）を確認し、同意の上で作成を依頼します'])
     .setRequired(true);
 
   // 2. 回答集計用スプレッドシートの新規作成
@@ -588,7 +666,13 @@ ${webAppUrl ? `冒頭の専用URLを開き、` : ''}画面の「📋 プロン�
 ■ 2. お急ぎでない場合（トラックB）
 後日、当方でA4印刷用に組版・検品したWord（.docx）ファイルを本メールアドレス宛てにお送りいたします。今すぐ必要ない方は、そのままWordファイルの到着をお待ちいただいても構いません。
 
-※本資料はAI起草の試作版です。患者様への臨床使用前に、必ず貴院の運用基準および先生ご自身の最終確認（Human Check）を行ってください。
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+■ 医療安全・免責事項およびご利用について
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+・本資料およびプロンプトはAI支援による「試作ドラフト（叩き台）」です。医学的妥当性や特定施設への適合性を保証するものではありません。
+・患者様への臨床使用前に、必ず貴院のクリニカルパス・運用基準および先生ご自身の責任において医学的承認（Human Check）を行ってください。
+・トラックB（Word後送）は試験的な無償提供（ベストエフォート）のため、納期や全件対応を確約するものではございません。お急ぎの際はトラックA（専用URLからのプロンプト取得）をご活用ください。
+・生成された文書は貴院内にて自由に加筆・修正・再利用いただけます。
 
 --------------------------------------------------
 手術説明文書作成システム 事務局
@@ -743,11 +827,11 @@ function buildDeliveryEmailBody_(procedure, docName, facility, reqId, fileName) 
 ・${fileName}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
-■ 医療安全・臨床使用にあたってのお願い（Human Checkの実施）
+■ 医療安全・臨床使用にあたってのお願い（Human Checkおよび免責事項）
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
-1. 本説明書はAI支援により起草された「試作ドラフト」です。
-2. 貴院のクリニカルパス、緊急連絡先電話番号、担当医名などの空欄・下線部をご確認・ご調整の上、必ず担当医ご自身の医学的承認を経てから患者様へご説明・ご交付ください。
-3. 表題直下の「手術日・術側」は、外来・病棟現場で手書き記入してそのままお使いいただけます。
+1. 本説明書はAI支援により起草された「試作ドラフト（叩き台）」です。医学的妥当性や特定施設への適合性を保証するものではありません。
+2. 貴院のクリニカルパス、緊急連絡先電話番号、担当医名などの空欄・下線部をご確認・ご調整の上、必ず担当医ご自身の責任において医学的承認（Human Check）を経てから患者様へご説明・ご交付ください。
+3. 表題直下の「手術日・術側」は、外来・病棟現場で手書き記入してそのままお使いいただけます。生成された文書は貴院内にて自由に加筆・修正・再利用いただけます。
 
 ご不明な点や修正要望がございましたら、いつでもお気軽にお知らせください。
 先生の日常診療の負担軽減に少しでもお役に立てれば幸いです。
@@ -965,6 +1049,7 @@ function onOpen() {
     .addItem('🌐 Webアプリ公開URLを設定・確認', 'setWebAppUrlManually')
     .addItem('⚙️ ホワイトリストに診療科名列を追加', 'addDepartmentColumnToWhitelist')
     .addItem('⚙️ フォームのメール収集を「確認済み」に更新', 'updateExistingFormToVerifiedEmail')
+    .addItem('⚙️ フォームの同意設問を包括版に更新', 'updateConsentQuestionInExistingForm')
     .addToUi();
 }
 
@@ -1040,6 +1125,18 @@ function doGet(e) {
     const apiResult = handleCreateDraftApi_(requestId, scope);
     return ContentService.createTextOutput(JSON.stringify(apiResult))
       .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // フォーム同意設問更新APIエンドポイント
+  if (action === 'update_consent_question') {
+    try {
+      updateConsentQuestionInExistingForm();
+      return ContentService.createTextOutput(JSON.stringify({ success: true, message: 'フォームの同意設問を包括版に正常更新しました。' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    } catch (err) {
+      return ContentService.createTextOutput(JSON.stringify({ success: false, message: err.toString() }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
   }
 
   if (!requestId) {
@@ -1792,10 +1889,20 @@ function buildPromptViewerHtml_(payload, xmlPrompt) {
       <textarea id="promptArea" readonly>${escapeHtml_(xmlPrompt)}</textarea>
     </details>
 
+    <details style="margin-top:10px;">
+      <summary>⚖️ 医療安全・免責事項および利用規約（要約）</summary>
+      <div style="font-size:11px;color:#64748B;line-height:1.6;margin-top:8px;">
+        ・本プロンプトおよび生成文書はAI支援による試作ドラフト（叩き台）です。医学的妥当性や特定施設への適合性を保証するものではありません。<br>
+        ・患者様への臨床使用前に、必ず担当医ご自身の責任において医学的承認（Human Check）を行ってください。<br>
+        ・生成された文書は貴院内において自由に加筆・修正・患者交付にご利用いただけます。<br>
+        ・ご入力いただいた依頼データおよび利用実績は、個人・患者を特定しない統計的な学術研究・改善等に利用される場合があります。
+      </div>
+    </details>
+
     <div class="footer">
       磐田市立総合病院 耳鼻咽喉科 手術説明文書作成システム<br>
       <span style="opacity:0.75;font-size:10px;">Version ${escapeHtml_(APP_CONFIG.APP_VERSION)} (${escapeHtml_(APP_CONFIG.DEPLOY_VERSION)}) | 最終更新: ${escapeHtml_(APP_CONFIG.UPDATED_AT)}</span><br>
-      ※患者説明に使用する前に、必ず医師ご自身の最終確認を行ってください。
+      ※本ツールはAI支援ドラフト作成補助システムです。臨床使用前に必ず担当医ご自身の責任において医学的承認（Human Check）を行ってください（免責・利用規約同意済）。
     </div>
   </div>
 
