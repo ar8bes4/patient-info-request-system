@@ -4,12 +4,15 @@
 ローカルPythonパイプラインの統合テスト
 """
 
+import builtins
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PIPELINE_SCRIPT = BASE_DIR / "local_agent" / "process_request.py"
@@ -103,21 +106,54 @@ def test_pipeline():
         assert any("見出し階層" in e for e in errors5), "見出し階層飛びが検知される必要があります"
         print("  ✔ 見出し階層飛びの機械的遮断: PASS")
 
-    print("\n\033[36m=== 3. 組版エンジン連携テスト ===\033[0m")
-    check_docx = subprocess.run([sys.executable, "-c", "import docx"], capture_output=True)
-    has_docx = (check_docx.returncode == 0)
+    print("\n\033[36m=== 3. 組版エンジン連携・組版後Word構造検査テスト ===\033[0m")
+    has_docx = process_request.has_python_docx()
 
     if has_docx:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
-            cmd = [sys.executable, str(PIPELINE_SCRIPT), "--self-test", "--output-dir", str(tmp_path)]
+            cmd = [sys.executable, "-B", str(PIPELINE_SCRIPT), "--self-test", "--output-dir", str(tmp_path)]
             res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-            assert res.returncode == 0, f"Self-test failed: {res.stderr}"
+            assert res.returncode == 0, f"Self-test failed: {res.stderr}\n{res.stdout}"
             docx_files = list(tmp_path.glob("*.docx"))
             assert len(docx_files) > 0, "Word(.docx)が生成されていません"
-            print(f"  ✔ convert_to_office.py 連携による Word(.docx) 生成: PASS ({docx_files[0].name})")
+            compiled_docx = docx_files[0]
+            draft_md = tmp_path / "test_draft.md"
+
+            # 3-1: 正常な生成Wordに対する validate_docx_post_compile 合格確認
+            post_errors = process_request.validate_docx_post_compile(compiled_docx, draft_md)
+            assert len(post_errors) == 0, f"正常なWord文書で組版後検査エラーが発生しました: {post_errors}"
+            print(f"  ✔ convert_to_office.py 連携による Word(.docx) 生成・組版後検査: PASS ({compiled_docx.name})")
+
+            # 3-2: 異常なWord文書（段落不足・見出し欠落・未展開変数・文字化け）の遮断確認
+            import docx
+            bad_docx_path = tmp_path / "bad_output.docx"
+            bad_doc = docx.Document()
+            bad_doc.add_paragraph("短いテスト {unexpanded_var} と文字化け \ufffd")
+            bad_doc.save(bad_docx_path)
+            bad_post_errors = process_request.validate_docx_post_compile(bad_docx_path, draft_md)
+            assert any("段落数が少なすぎます" in e for e in bad_post_errors), "段落不足が検知される必要があります"
+            assert any("見出し項目" in e for e in bad_post_errors), "見出し欠落が検知される必要があります"
+            assert any("未展開のテンプレート変数" in e for e in bad_post_errors), "未展開変数が検知される必要があります"
+            assert any("文字化け" in e for e in bad_post_errors), "文字化けが検知される必要があります"
+            print("  ✔ 異常Word文書（段落不足・見出し欠落・未展開変数・文字化け）の機械的遮断: PASS")
+
+            # 3-3: python-docx が import できない場合の Fail-Closed 動作検証
+            real_import = builtins.__import__
+
+            def fake_import(name, *args, **kwargs):
+                if name == "docx" or name.startswith("docx."):
+                    raise ImportError("Simulated missing python-docx")
+                return real_import(name, *args, **kwargs)
+
+            with mock.patch("builtins.__import__", side_effect=fake_import):
+                fail_closed_errors = process_request.validate_docx_post_compile(compiled_docx, draft_md)
+                assert len(fail_closed_errors) > 0 and any("Fail-Closed" in e for e in fail_closed_errors), (
+                    f"python-docx 不在時は Fail-Closed エラーを返すべきです: {fail_closed_errors}"
+                )
+            print("  ✔ python-docx 不在時の組版後検査 Fail-Closed 遮断: PASS")
     else:
-        # python-docx がない環境でも、親切なエラー通知が行われることを検証
+        # python-docx がない環境でも、親切なエラー通知と Fail-Closed 検査が行われることを検証
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
             test_md = tmp_path / "test.md"
@@ -130,6 +166,13 @@ def test_pipeline():
                 print(f"  ✔ python-docx未導入環境での親切なエラーハンドリング: PASS\n    ({str(ex).strip()})")
 
     print("\n\033[32m=== すべてのローカルパイプラインテストに合格しました！ ===\033[0m")
+
+
+class TestLocalPipeline(unittest.TestCase):
+    """unittest discover 互換のテストスイート"""
+
+    def test_full_local_pipeline(self):
+        test_pipeline()
 
 
 if __name__ == "__main__":

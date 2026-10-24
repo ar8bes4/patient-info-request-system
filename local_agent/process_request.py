@@ -21,6 +21,29 @@ PATIENT_INFO_DIR = WORKSPACE_ROOT / "10_Medical" / "Patient-information"
 PATIENT_INFO_SRC = PATIENT_INFO_DIR / "src"
 CONVERT_SCRIPT = PATIENT_INFO_DIR / "convert_to_office.py"
 
+
+def ensure_workspace_site_packages() -> None:
+    """ワークスペース内 venv の site-packages を親プロセスの sys.path に追加する（Mac/Linux サンドボックス対応）。"""
+    venv_lib = WORKSPACE_ROOT / "scratch" / "python" / ".venv" / "lib"
+    if not venv_lib.is_dir():
+        return
+    for sp in sorted(venv_lib.glob("python*/site-packages"), reverse=True):
+        if sp.is_dir() and str(sp) not in sys.path:
+            sys.path.append(str(sp))
+
+
+def has_python_docx() -> bool:
+    """親プロセスまたはワークスペース site-packages で python-docx が利用可能か判定する。"""
+    ensure_workspace_site_packages()
+    try:
+        import docx  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+ensure_workspace_site_packages()
+
 # 禁止表現（主観的安心表現・過度な保証）
 FALSE_REASSURANCE_PATTERNS = [
     re.compile(r"安心(?:して|な|感)", re.I),
@@ -327,10 +350,13 @@ def validate_docx_post_compile(docx_path: Path, source_md_path: Path = None) -> 
         return [f"生成されたdocxファイルが存在しません: {docx_path}"]
 
     errors = []
+    ensure_workspace_site_packages()
     try:
         import docx
     except ImportError:
-        return []
+        return [
+            "python-docx が利用できないため、組版後Wordファイルの機械的構造検査を実行できませんでした（Fail-Closed）。"
+        ]
 
     try:
         doc = docx.Document(docx_path)
@@ -388,21 +414,16 @@ def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path
     # convert_to_office.py の実行 (Mac/Windows両対応)
     # まず python-docx が利用可能なPython環境を探索
     python_bin = sys.executable
-    check_code = (
-        "import sys, pathlib; "
-        "sp = pathlib.Path('scratch/python/.venv/lib/python3.13/site-packages'); "
-        "sys.path.append(str(sp)) if sp.is_dir() else None; "
-        "import docx"
-    )
-    check_cmd = [python_bin, "-c", check_code]
-    check_res = subprocess.run(check_cmd, capture_output=True, text=True)
-    if check_res.returncode != 0:
-        # scratch/python/.venv があればフォールバック
+    if not has_python_docx():
+        # scratch/python/.venv があればフォールバック（サンドボックス外のシンボリックリンクによるPermissionError等を捕捉）
         venv_py = WORKSPACE_ROOT / "scratch" / "python" / ".venv" / "bin" / "python"
         if venv_py.is_file():
-            venv_check = subprocess.run([str(venv_py), "-c", "import docx"], capture_output=True)
-            if venv_check.returncode == 0:
-                python_bin = str(venv_py)
+            try:
+                venv_check = subprocess.run([str(venv_py), "-c", "import docx"], capture_output=True)
+                if venv_check.returncode == 0:
+                    python_bin = str(venv_py)
+            except OSError:
+                pass
         if python_bin == sys.executable:
             raise RuntimeError(
                 "現在のPython環境に 'python-docx' がインストールされていません。\n"
@@ -429,6 +450,9 @@ def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path
 
     output_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(generated_docx, final_docx)
+    if generated_docx.resolve() != final_docx.resolve() and generated_docx.is_file():
+        generated_docx.unlink()
+    shutil.rmtree(temp_dir, ignore_errors=True)
     return final_docx
 
 
@@ -457,7 +481,11 @@ def main():
             print(f"Validation FAILED: {errs}")
             sys.exit(1)
         docx_path = compile_to_docx(test_draft, req, args.output_dir)
-        print(f"SUCCESS: Self-test passed. Generated: {docx_path}")
+        post_errs = validate_docx_post_compile(docx_path, test_draft)
+        if post_errs:
+            print(f"Post-compile validation FAILED: {post_errs}")
+            sys.exit(1)
+        print(f"SUCCESS: Self-test passed. Generated & verified: {docx_path}")
         sys.exit(0)
 
     # 一気通貫処理 (--process または --json)
