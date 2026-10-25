@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>手術・処置説明文書 作成支援システムのご案内 | 耳鼻咽喉科・頭頸部外科</title>
+  
+  <!-- Google Fonts: Zen Kaku Gothic New & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Zen Kaku Gothic New"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            brand: {
+              50: '#F0F9FF',
+              100: '#E0F2FE',
+              500: '#0EA5E9',
+              600: '#0284C7',
+              700: '#0369A1',
+              800: '#075985',
+              900: '#0C4A6E',
+            },
+            navy: {
+              800: '#1E293B',
+              900: '#0F172A',
+              950: '#0A0F1D'
+            },
+            teal: {
+              600: '#0D9488',
+              700: '#0F766E',
+              800: '#115E59'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* スムーズスクロール */
+    html { scroll-behavior: smooth; }
+    /* フォーカスアウトライン調整 */
+    :focus-visible { outline: 2px solid #0EA5E9; outline-offset: 2px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased font-sans leading-relaxed selection:bg-brand-100 selection:text-brand-900">
+
+  <!-- ヘッダー / ナビゲーション -->
+  <header class="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <span class="p-2 bg-slate-100 rounded-lg text-teal-700">
+          <i data-lucide="file-check-2" class="w-5 h-5"></i>
+        </span>
+        <div>
+          <div class="text-xs font-semibold text-slate-500 tracking-wider">磐田市立総合病院 耳鼻咽喉科</div>
+          <div class="text-sm sm:text-base font-bold text-navy-900 leading-tight">手術・処置説明文書 作成支援システム</div>
+        </div>
+      </div>
+      <div class="flex items-center space-x-2">
+        <a href="#flow" class="hidden sm:inline-flex text-xs font-semibold text-slate-600 hover:text-navy-900 px-3 py-2 rounded-md hover:bg-slate-100 transition">利用手順</a>
+        <a href="#safety" class="hidden sm:inline-flex text-xs font-semibold text-slate-600 hover:text-navy-900 px-3 py-2 rounded-md hover:bg-slate-100 transition">医療安全</a>
+        <a href="https://docs.google.com/forms/d/e/1FAIpQLSd6nV01etTtvWgJ0buUyeFqLt5C2T0FDaymwSTnkiZaBddMwg/viewform" target="_blank" rel="noopener" class="inline-flex items-center space-x-1.5 text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 rounded-lg shadow-sm transition">
+          <span>フォームを開く</span>
+          <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-16 sm:space-y-24">
+
+    <!-- 1. ヒーローセクション（静かで落ち着いたタイトル） -->
+    <section class="text-center max-w-3xl mx-auto pt-4 sm:pt-8">
+      <div class="inline-flex items-center space-x-2 px-3 py-1 bg-slate-200/70 text-slate-700 text-xs font-semibold rounded-full mb-6">
+        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-teal-700"></i>
+        <span>関連施設 共同検証パイロット運用</span>
+        <span class="text-slate-400">|</span>
+        <span>登録医限定</span>
+      </div>
+
+      <h1 class="text-2xl sm:text-4xl font-bold text-navy-950 tracking-tight leading-snug sm:leading-tight mb-5">
+        耳鼻咽喉科・頭頸部外科<br>
+        手術・処置説明文書 作成支援システム
+      </h1>
+
+      <p class="text-sm sm:text-base text-slate-600 leading-relaxed mb-8">
+        先生方の日常診療における患者説明文書（インフォームド・コンセント支援資料）の起草負担を軽減し、重要リスクの記載漏れ防止を支援するため、ガイドライン準拠の定型説明書ドラフト作成システムを整備いたしました。<br class="hidden sm:inline">
+        電子カルテや院内システムの改修を伴わず、Googleフォームからの入力のみで安全に利用可能です。
+      </p>
+
+      <div class="flex flex-wrap items-center justify-center gap-3 text-xs text-slate-600">
+        <span class="inline-flex items-center space-x-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs">
+          <i data-lucide="check" class="w-3.5 h-3.5 text-teal-600"></i>
+          <span>標準8項目完全網羅</span>
+        </span>
+        <span class="inline-flex items-center space-x-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs">
+          <i data-lucide="check" class="w-3.5 h-3.5 text-teal-600"></i>
+          <span>PHI（患者個人情報）完全排除</span>
+        </span>
+        <span class="inline-flex items-center space-x-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs">
+          <i data-lucide="check" class="w-3.5 h-3.5 text-teal-600"></i>
+          <span>A4印刷・手書き欄付きWord納品</span>
+        </span>
+        <span class="inline-flex items-center space-x-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs">
+          <i data-lucide="check" class="w-3.5 h-3.5 text-teal-600"></i>
+          <span>メール返信1本で即日登録</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- 2. 開発背景と本システムの狙い -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
+      <div class="flex items-center space-x-2.5 mb-5 pb-3 border-b border-slate-100">
+        <i data-lucide="compass" class="w-5 h-5 text-teal-700"></i>
+        <h2 class="text-lg sm:text-xl font-bold text-navy-900">本システムの狙いと位置づけ</h2>
+      </div>
+
+      <div class="grid sm:grid-cols-3 gap-6 text-sm">
+        <div class="bg-slate-50 p-5 rounded-xl border border-slate-200/80">
+          <div class="font-bold text-navy-900 mb-2 flex items-center space-x-2">
+            <span class="w-6 h-6 rounded-full bg-teal-100 text-teal-800 text-xs font-bold flex items-center justify-center">1</span>
+            <span>記載項目の標準化</span>
+          </div>
+          <p class="text-slate-600 text-xs sm:text-sm leading-relaxed">
+            学会ガイドラインや判例に準拠した標準8項目（病態、目的、代替療法、手順、重点リスク、術後経過、受診目安、長期通院）を網羅。若手医師や外来担当医による重要リスクの記載漏れを構造的に予防します。
+          </p>
+        </div>
+
+        <div class="bg-slate-50 p-5 rounded-xl border border-slate-200/80">
+          <div class="font-bold text-navy-900 mb-2 flex items-center space-x-2">
+            <span class="w-6 h-6 rounded-full bg-teal-100 text-teal-800 text-xs font-bold flex items-center justify-center">2</span>
+            <span>担当医の起草負担軽減</span>
+          </div>
+          <p class="text-slate-600 text-xs sm:text-sm leading-relaxed">
+            ゼロから白紙のカルテに打ち込むのではなく、精緻な「叩き台（ドラフト）」を提供。担当医は自院のプロトコルや患者個別の病状に集中して加筆・修正（Human Check）を行えます。
+          </p>
+        </div>
+
+        <div class="bg-slate-50 p-5 rounded-xl border border-slate-200/80">
+          <div class="font-bold text-navy-900 mb-2 flex items-center space-x-2">
+            <span class="w-6 h-6 rounded-full bg-teal-100 text-teal-800 text-xs font-bold flex items-center justify-center">3</span>
+            <span>臨床現場ファーストの組版</span>
+          </div>
+          <p class="text-slate-600 text-xs sm:text-sm leading-relaxed">
+            表題直下に「手術日・術側」の手書き欄を設け、A4用紙（10.5pt標準、または高齢者向け14pt大活字）に自動組版されたWord（.docx）を納品。外来・病棟でそのまま印刷して患者交付できます。
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-6 p-4 bg-teal-50/60 border border-teal-200/80 rounded-xl text-xs sm:text-sm text-teal-900 flex items-start space-x-3">
+        <i data-lucide="info" class="w-5 h-5 text-teal-700 shrink-0 mt-0.5"></i>
+        <div class="leading-relaxed">
+          <strong>【重要事項（医療安全原則）】</strong><br>
+          本システムが生成するプロンプトおよびWord文書は、AI支援による「試作ドラフト（叩き台）」です。医学的判断を自動化するものではありません。患者様へのご説明・ご交付にあたっては、必ず担当医ご自身の責任において臨床的最終確認・修正を行っていただきます（免責・利用規約同意済）。
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 提供形態（デュアルトラック）の仕組み -->
+    <section>
+      <div class="text-center max-w-2xl mx-auto mb-8">
+        <h2 class="text-xl sm:text-2xl font-bold text-navy-950 mb-2">2つの提供形態（デュアルトラック）</h2>
+        <p class="text-xs sm:text-sm text-slate-600">
+          用途や緊急度に応じて、2つの方法で説明文書ドラフトをお届けします。
+        </p>
+      </div>
+
+      <div class="grid sm:grid-cols-2 gap-6">
+        <!-- トラックA -->
+        <div class="bg-white border-2 border-slate-200 rounded-2xl p-6 relative hover:border-teal-600 transition shadow-xs">
+          <div class="inline-block px-2.5 py-1 bg-sky-100 text-sky-800 font-bold text-xs rounded-md mb-4">
+            トラック A ｜ 即時自動提供
+          </div>
+          <h3 class="text-lg font-bold text-navy-900 mb-2 flex items-center space-x-2">
+            <span>精緻なXML構造化プロンプト</span>
+          </h3>
+          <p class="text-xs sm:text-sm text-slate-600 mb-4 leading-relaxed">
+            フォーム送信完了直後に、スマホ・PC画面上に最適化されたプロンプトが表示されます。ワンタップでコピーし、手元のAI（ChatGPT, Claude, Gemini等）に貼り付けるだけで、即座にドラフト全文が出力されます。
+          </p>
+          <ul class="text-xs text-slate-600 space-y-2 border-t border-slate-100 pt-3">
+            <li class="flex items-center space-x-2">
+              <i data-lucide="check" class="w-4 h-4 text-sky-600"></i>
+              <span>待ち時間ゼロ（送信直後にスマホ画面へ表示）</span>
+            </li>
+            <li class="flex items-center space-x-2">
+              <i data-lucide="check" class="w-4 h-4 text-sky-600"></i>
+              <span>執筆規約・禁止事項が埋め込まれたXML構造体</span>
+            </li>
+            <li class="flex items-center space-x-2">
+              <i data-lucide="check" class="w-4 h-4 text-sky-600"></i>
+              <span>急ぎの外来・インフォームドコンセントに対応</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- トラックB -->
+        <div class="bg-white border-2 border-teal-600/40 rounded-2xl p-6 relative bg-teal-50/10 shadow-xs">
+          <div class="inline-block px-2.5 py-1 bg-teal-100 text-teal-800 font-bold text-xs rounded-md mb-4">
+            トラック B ｜ 検品後セミオート提供
+          </div>
+          <h3 class="text-lg font-bold text-navy-900 mb-2 flex items-center space-x-2">
+            <span>検品・A4組版済み Word文書（.docx）</span>
+          </h3>
+          <p class="text-xs sm:text-sm text-slate-600 mb-4 leading-relaxed">
+            当方のローカルPC環境（母艦Mac mini）にて、決定論的ルール検品（主観的安心表現の排除等）およびA4印刷自動組版を実施。完成したWordファイルを、後ほどメール添付にてお届けします。
+          </p>
+          <ul class="text-xs text-slate-600 space-y-2 border-t border-slate-100 pt-3">
+            <li class="flex items-center space-x-2">
+              <i data-lucide="check" class="w-4 h-4 text-teal-600"></i>
+              <span>A4印刷に最適化されたフォント・マージン・行間</span>
+            </li>
+            <li class="flex items-center space-x-2">
+              <i data-lucide="check" class="w-4 h-4 text-teal-600"></i>
+              <span>表題直下に手書き記入欄（手術日・術側）付き</span>
+            </li>
+            <li class="flex items-center space-x-2">
+              <i data-lucide="check" class="w-4 h-4 text-teal-600"></i>
+              <span>貴院内での自由な加筆・修正・再利用が可能</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 実際の成果物プレビュー（インタラクティブ確認） -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
+      <div class="max-w-2xl mb-6">
+        <h2 class="text-lg sm:text-xl font-bold text-navy-900 mb-1">実際の出力サンプル・構成プレビュー</h2>
+        <p class="text-xs sm:text-sm text-slate-600">
+          本システムで生成される「プロンプト（トラックA）」および「完成Word文書の構成（トラックB）」の見本をご確認いただけます。
+        </p>
+      </div>
+
+      <!-- 術式選択タブ -->
+      <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200 pb-4">
+        <button onclick="switchSample('ess')" id="tab-ess" class="sample-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-navy-900 text-white transition">
+          好酸球性副鼻腔炎 (ESS)
+        </button>
+        <button onclick="switchSample('tonsil')" id="tab-tonsil" class="sample-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+          小児OSAS (扁摘・アデノイド)
+        </button>
+        <button onclick="switchSample('cnb')" id="tab-cnb" class="sample-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+          局所麻酔下 頸部リンパ節CNB
+        </button>
+      </div>
+
+      <!-- サンプル表示コンテナ -->
+      <div class="grid lg:grid-cols-2 gap-6">
+        <!-- 左: トラックBのA4 Wordレイアウトプレビュー -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-5">
+          <div class="flex items-center justify-between text-xs font-bold text-slate-500 mb-3 pb-2 border-b border-slate-200">
+            <span class="flex items-center space-x-1.5 text-teal-800">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+              <span>Word（.docx）文書の目次・紙面構成</span>
+            </span>
+            <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded text-[10px]">A4標準レイアウト</span>
+          </div>
+
+          <div class="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs font-mono text-xs leading-relaxed space-y-3">
+            <div class="text-center font-bold text-sm text-navy-950 pb-2 border-b border-slate-100" id="sample-title">
+              🏥 好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS) のご説明
+            </div>
+            
+            <div class="text-[11px] text-slate-500 bg-slate-50 p-2 rounded">
+              <strong>実施予定日</strong>：＿＿＿＿＿＿＿＿＿＿　<strong>部位・術側</strong>：＿＿＿＿＿＿＿＿＿＿
+            </div>
+
+            <div class="text-[11px] text-teal-800 bg-teal-50 p-2 rounded border border-teal-200">
+              【要医師確認ドラフト（貴院 提供版）】本説明書はAI支援により起草された試作版です。必ず担当医による最終確認（Human Check）を行ってください。
+            </div>
+
+            <div class="space-y-1.5 text-slate-700 text-[11px] pt-1" id="sample-sections">
+              <!-- セクション一覧（JSで動的切替） -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 右: トラックAのXMLプロンプト抜粋プレビュー -->
+        <div class="bg-navy-950 text-slate-200 rounded-xl p-5 border border-navy-800 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400 mb-3 pb-2 border-b border-navy-800">
+              <span class="flex items-center space-x-1.5 text-sky-400">
+                <i data-lucide="code" class="w-4 h-4"></i>
+                <span>トラックA：XML構造化プロンプト（抜粋）</span>
+              </span>
+              <span class="text-[10px] text-slate-400">スマホ画面ワンタップコピー対応</span>
+            </div>
+
+            <pre class="font-mono text-[11px] text-slate-300 overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-72" id="sample-prompt">
+              <!-- プロンプト抜粋（JSで動的切替） -->
+            </pre>
+          </div>
+
+          <div class="text-[10px] text-slate-400 pt-3 border-t border-navy-800 mt-3 flex items-center justify-between">
+            <span>※臨床規約（安心表現排除・署名欄分離）が自動展開されます</span>
+            <span class="text-sky-400">ChatGPT / Claude 最適化</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 医療安全・データ保護方針（最も重要な臨床ガバナンス） -->
+    <section id="safety" class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
+      <div class="flex items-center space-x-2.5 mb-2">
+        <i data-lucide="shield-alert" class="w-5 h-5 text-teal-700"></i>
+        <h2 class="text-lg sm:text-xl font-bold text-navy-900">医療安全・個人健康情報（PHI）保護方針</h2>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-600 mb-6">
+        他施設の診療部長・情報管理責任者の先生方が最も懸念される「個人情報の漏洩」および「法務的責任」に対し、以下の厳格な安全基準を設けています。
+      </p>
+
+      <div class="grid sm:grid-cols-2 gap-6 mb-8 text-sm">
+        <!-- 保持する情報 -->
+        <div class="bg-slate-50 p-5 rounded-xl border border-slate-200">
+          <div class="font-bold text-teal-900 mb-3 flex items-center space-x-2 pb-2 border-b border-slate-200">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-teal-700"></i>
+            <span>本システムが保持する情報（最小限）</span>
+          </div>
+          <ul class="text-xs sm:text-sm text-slate-600 space-y-2.5">
+            <li><strong>Googleアカウントのメールアドレス</strong>: フォーム送信時の照合および成果物の返信用。</li>
+            <li><strong>事前登録された医師属性</strong>: 氏名、勤務先施設名、専門診療科（ホワイトリスト管理）。</li>
+            <li><strong>一般的な臨床希望条件</strong>: 術式名、読者層、貴院の通院・運用上の留意事項（非PHI）。</li>
+            <li><strong>免責規約への同意ログ</strong>: タイムスタンプと同意チェックの事実。</li>
+          </ul>
+        </div>
+
+        <!-- 収集されない情報 -->
+        <div class="bg-slate-50 p-5 rounded-xl border border-slate-200">
+          <div class="font-bold text-rose-900 mb-3 flex items-center space-x-2 pb-2 border-b border-slate-200">
+            <i data-lucide="x-circle" class="w-4 h-4 text-rose-600"></i>
+            <span>収集・保持「されない」情報（安全性の担保）</span>
+          </div>
+          <ul class="text-xs sm:text-sm text-slate-600 space-y-2.5">
+            <li><strong>患者の個人健康情報（PHI）</strong>: 特定の患者氏名、生年月日、カルテ番号、実際の手術予定日は規約および自動フィルタで排除。</li>
+            <li><strong>Googleアカウントのパスワードや権限</strong>: 標準認証を利用するのみで、メールやカレンダー等の私的データには一切触れません。</li>
+            <li><strong>医師個人の私的連絡先</strong>: 個人の電話番号や私用住所の入力項目自体が存在しません。</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- PHI自動検知シミュレーター（安心の可視化） -->
+      <div class="bg-slate-900 text-slate-100 rounded-xl p-5 border border-slate-800">
+        <div class="text-xs font-bold text-slate-400 mb-2 flex items-center space-x-2">
+          <i data-lucide="terminal" class="w-4 h-4 text-teal-400"></i>
+          <span>医療安全機能：PHIリアルタイム検知フィルターの動作体験</span>
+        </div>
+        <p class="text-xs text-slate-300 mb-4 leading-relaxed">
+          万一、フォーム入力欄に「患者氏名」「カルテ番号」「特定の日付」などが誤って入力された場合、システムが即座に検知し、処理を一時保留・ブロックします。下のボタンを押して検知動作をお試しください。
+        </p>
+
+        <div class="flex flex-wrap gap-2 mb-3">
+          <button onclick="testPhiFilter('山田太郎さんの右耳ESS手術')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
+            テスト1: 患者氏名（山田太郎さん）
+          </button>
+          <button onclick="testPhiFilter('カルテ番号12345678の扁桃摘出')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
+            テスト2: カルテ番号（12345678）
+          </button>
+          <button onclick="testPhiFilter('2026年11月10日実施予定のCNB')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
+            テスト3: 具体的手術日（11月10日）
+          </button>
+          <button onclick="testPhiFilter('好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術')" class="text-xs bg-teal-900/60 hover:bg-teal-900 text-teal-200 px-3 py-1.5 rounded border border-teal-700 transition">
+            正常例: 定型術式名のみ
+          </button>
+        </div>
+
+        <div id="phiResultBox" class="p-3 bg-slate-950 rounded-lg font-mono text-xs text-slate-400 border border-slate-800 min-h-[50px] flex items-center">
+          上のテストボタンを押すと、システムの自動検知判定ログが表示されます。
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. ご利用の流れ（3ステップ） -->
+    <section id="flow">
+      <div class="text-center max-w-2xl mx-auto mb-8">
+        <h2 class="text-xl sm:text-2xl font-bold text-navy-950 mb-2">ご利用の手順（3つのステップ）</h2>
+        <p class="text-xs sm:text-sm text-slate-600">
+          院内稟議や情報システム部門への複雑な申請は不要です。メール返信1本で開始できます。
+        </p>
+      </div>
+
+      <div class="grid sm:grid-cols-3 gap-6">
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative">
+          <div class="w-8 h-8 rounded-full bg-teal-700 text-white font-bold text-sm flex items-center justify-center mb-4">1</div>
+          <h3 class="text-base font-bold text-navy-900 mb-2">メール返信で利用登録</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            本案内をお送りしているご案内メールに「使ってみたい」とご返信いただくか、ご利用を希望されるGoogleアカウントをお知らせください。先生および指定された医局員の先生を即日ホワイトリストに登録いたします。
+          </p>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative">
+          <div class="w-8 h-8 rounded-full bg-teal-700 text-white font-bold text-sm flex items-center justify-center mb-4">2</div>
+          <h3 class="text-base font-bold text-navy-900 mb-2">Googleフォームから送信</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            専用フォームより、希望術式名・読者層（成人・高齢者等）・貴院独自の留意事項（入院日数、麻酔法、強調したいリスク等）をご入力ください（所要時間1〜2分）。
+          </p>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative">
+          <div class="w-8 h-8 rounded-full bg-teal-700 text-white font-bold text-sm flex items-center justify-center mb-4">3</div>
+          <h3 class="text-base font-bold text-navy-900 mb-2">ドラフト受取・現場活用</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            即時返信されるプロンプト（トラックA）、または後送される検品済みWordファイル（トラックB）を受け取ります。自院基準に合わせて加筆修正のうえ、現場でご活用ください。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. よくあるご質問（臨床責任者向けQ&A） -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
+      <div class="flex items-center space-x-2.5 mb-6 pb-3 border-b border-slate-100">
+        <i data-lucide="help-circle" class="w-5 h-5 text-teal-700"></i>
+        <h2 class="text-lg sm:text-xl font-bold text-navy-900">よくあるご質問（臨床責任者の先生向け）</h2>
+      </div>
+
+      <div class="space-y-4">
+        <details class="group bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <summary class="font-bold text-sm text-navy-900 cursor-pointer flex justify-between items-center">
+            <span>Q. 利用にあたり費用や院内システム（電子カルテ等）の改修は必要ですか？</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition"></i>
+          </summary>
+          <div class="text-xs sm:text-sm text-slate-600 mt-3 pt-3 border-t border-slate-200 leading-relaxed">
+            <strong>A. 完全無償で運用しており、院内システムの改修は一切不要です。</strong><br>
+            本システムは公立・大学病院間の臨床研究・業務改善パイロットとして運営されており、利用費用は一切かかりません。入力も外部Googleフォーム経由で行うため、貴院の電子カルテや院内LANへの設定変更は一切伴いません。
+          </div>
+        </details>
+
+        <details class="group bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <summary class="font-bold text-sm text-navy-900 cursor-pointer flex justify-between items-center">
+            <span>Q. 生成された説明文書を病院内で改変・再配布してもよいですか？</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition"></i>
+          </summary>
+          <div class="text-xs sm:text-sm text-slate-600 mt-3 pt-3 border-t border-slate-200 leading-relaxed">
+            <strong>A. 貴院内において自由に加筆・修正・患者交付にご活用いただけます。</strong><br>
+            納品されるWordファイルは編集制限のない標準形式です。貴院の施設基準、クリニカルパス、担当医名などを自由に書き換えて、そのまま病棟・外来の定型文書として蓄積いただけます。
+          </div>
+        </details>
+
+        <details class="group bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <summary class="font-bold text-sm text-navy-900 cursor-pointer flex justify-between items-center">
+            <span>Q. 若手医師や専修医に使わせても問題ありませんか？</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition"></i>
+          </summary>
+          <div class="text-xs sm:text-sm text-slate-600 mt-3 pt-3 border-t border-slate-200 leading-relaxed">
+            <strong>A. むしろ若手医師の教育および記載漏れ防止に強く推奨されます。</strong><br>
+            若手医師がゼロから不十分な説明書を書くリスクを防ぎ、ガイドラインに沿った網羅的なドラフトから臨床を学ばせることができます。医局員の先生方のメールアドレスをお知らせいただければ、何名でもホワイトリストへ追加登録可能です。
+          </div>
+        </details>
+
+        <details class="group bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <summary class="font-bold text-sm text-navy-900 cursor-pointer flex justify-between items-center">
+            <span>Q. 耳鼻咽喉科以外の科（外科、眼科など）の術式も対応可能ですか？</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition"></i>
+          </summary>
+          <div class="text-xs sm:text-sm text-slate-600 mt-3 pt-3 border-t border-slate-200 leading-relaxed">
+            <strong>A. 動的診療科切り替えに対応しており、他科の術式にも展開可能です。</strong><br>
+            ホワイトリストに診療科名を登録することで、プロンプトの専門医ロール（例: 「あなたは消化器外科の熟練専門医であり」等）が自動的に切り替わります。貴院の他科の先生からご要望がある場合も柔軟に対応できます。
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 8. アクション導線 ＆ 窓口 -->
+    <section class="bg-navy-900 text-white rounded-2xl p-6 sm:p-10 shadow-lg text-center relative overflow-hidden">
+      <div class="relative z-10 max-w-2xl mx-auto">
+        <h2 class="text-xl sm:text-2xl font-bold mb-3 tracking-tight">
+          実際のリクエストフォームを開く
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-300 mb-8 leading-relaxed">
+          下記ボタンより、実際のGoogleフォームの入力項目や同意事項をご覧いただけます。<br>
+          ※本案内をお送りしている先生のGoogleアカウントを登録次第、すぐに利用可能となります。
+        </p>
+
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-8">
+          <a href="https://docs.google.com/forms/d/e/1FAIpQLSd6nV01etTtvWgJ0buUyeFqLt5C2T0FDaymwSTnkiZaBddMwg/viewform" target="_blank" rel="noopener" class="w-full sm:w-auto inline-flex items-center justify-center space-x-2 bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm px-6 py-3.5 rounded-xl shadow-md transition">
+            <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+            <span>Googleフォームを開く（設問確認・依頼）</span>
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          </a>
+        </div>
+
+        <div class="border-t border-navy-800 pt-6 text-xs text-slate-400">
+          <div class="font-bold text-slate-300 mb-1">【利用登録・医局員追加・お問い合わせ窓口】</div>
+          <div>磐田市立総合病院 耳鼻咽喉科</div>
+          <div>担当：新村 大地</div>
+          <div class="mt-2 text-slate-400">
+            ご案内メールへの直接のご返信、または上記担当までお気軽にお知らせください。
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- フッター -->
+  <footer class="border-t border-slate-200 bg-white py-8 text-center text-xs text-slate-500">
+    <div class="max-w-5xl mx-auto px-4 space-y-2">
+      <div>手術・処置説明文書 作成支援システム（他施設連携パイロット）</div>
+      <div class="text-[11px] text-slate-400">
+        磐田市立総合病院 耳鼻咽喉科 ｜ 運用バージョン: v1.8.2 (@19)
+      </div>
+      <div class="text-[10px] text-slate-400 pt-2">
+        ※本システムはAI支援ドラフト作成補助システムです。臨床使用前に必ず担当医ご自身の責任において医学的承認（Human Check）を行ってください。
+      </div>
+    </div>
+  </footer>
+
+  <!-- インタラクティブスクリプト -->
+  <script>
+    // Lucide Icons 初期化
+    lucide.createIcons();
+
+    // サンプルデータ定義
+    const SAMPLE_DATA = {
+      ess: {
+        title: "🏥 好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS) のご説明",
+        sections: [
+          "1. 病名と病態について（好酸球性副鼻腔炎・多発性鼻茸）",
+          "2. 治療の目的と必要性（鼻呼吸改善・嗅覚改善・喘息安定化）",
+          "3. 手術を行わない場合の選択肢と自然経過（点鼻・内服治療）",
+          "4. 予定される手術の内容と手順（内視鏡下での篩骨洞・前頭洞開放）",
+          "5. 起こりうる主なリスク・合併症（出血、視器・頭蓋底損傷、再発）",
+          "6. 療養の経過と日常生活の注意点（術後安静、鼻洗浄プロトコル）",
+          "7. 緊急時の受診目安（多量出血、視力異常、激しい頭痛）",
+          "8. 長期的な経過観察・通院について（デュピクセント等生物学的製剤連携）"
+        ],
+        promptSnippet: `<prompt_architecture>
+  <role>
+    あなたは耳鼻咽喉科の熟練専門医であり、インフォームド・コンセント支援のプロです。
+  </role>
+  <clinical_context>
+    - 依頼施設：磐田市立総合病院 耳鼻咽喉科
+    - 対象術式：好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術(ESS)
+    - 対象読者層：成人向け（標準的）
+  </clinical_context>
+  <constraints>
+    - 「安心してください」「心配いりません」等の主観的安心表現は厳格排除。
+    - 表題直下に手書き欄「手術日・術側」を必ず出力すること。
+  </constraints>
+</prompt_architecture>`
+      },
+      tonsil: {
+        title: "🏥 小児OSASに対する口蓋扁桃摘出・アデノイド切除術 のご説明",
+        sections: [
+          "1. 病名と病態について（閉塞性睡眠時無呼吸・口蓋扁桃肥大）",
+          "2. 治療の目的と必要性（いびき・無呼吸解消、成長発達の健全化）",
+          "3. 手術を行わない場合の選択肢と自然経過（成長待機・点鼻療法）",
+          "4. 予定される手術の内容と手順（全身麻酔下での被膜下摘出術）",
+          "5. 起こりうる主なリスク・合併症（術後出血・白苔剥離時出血、疼痛）",
+          "6. 療養の経過と日常生活の注意点（術後流動食・軟食、安静管理）",
+          "7. 緊急時の受診目安（口腔内出血・吐血・水分摂取不良）",
+          "8. 退院後のフォローアップ・通院について"
+        ],
+        promptSnippet: `<prompt_architecture>
+  <role>
+    あなたは耳鼻咽喉科の熟練専門医であり、小児・保護者向け説明のプロです。
+  </role>
+  <clinical_context>
+    - 依頼施設：磐田市立総合病院 耳鼻咽喉科
+    - 対象術式：小児OSASに対する口蓋扁桃摘出・アデノイド切除術
+    - 対象読者層：小児・保護者向け（やさしく安心感のある平易な表現）
+  </clinical_context>
+  <constraints>
+    - 術後出血（7〜10日目の白苔剥離期出血）の受診目安を明確に強調。
+    - 保護者が家庭で観察すべきポイントを平易に箇条書き化。
+  </constraints>
+</prompt_architecture>`
+      },
+      cnb: {
+        title: "🏥 局所麻酔下 頸部リンパ節CNB（針生検） のご説明",
+        sections: [
+          "1. 病名と病態について（頸部リンパ節腫脹・腫瘤精査）",
+          "2. 検査・処置の目的と必要性（病理組織診断による確定診断）",
+          "3. 処置を行わない場合の選択肢（経過観察・画像診断のみ）",
+          "4. 予定される処置の内容と手順（エコーガイド下局所麻酔・生検針採取）",
+          "5. 起こりうる主なリスク・合併症（局所血腫、神経損傷、局所疼痛）",
+          "6. 処置後の経過と日常生活の注意点（当日安静、創部保護）",
+          "7. 緊急時の受診目安（頸部腫脹の急速な拡大、呼吸苦、皮下出血拡大）",
+          "8. 病理結果の確認・次回外来について"
+        ],
+        promptSnippet: `<prompt_architecture>
+  <role>
+    あなたは耳鼻咽喉科の熟練専門医であり、検査・処置説明のプロです。
+  </role>
+  <clinical_context>
+    - 依頼施設：磐田市立総合病院 耳鼻咽喉科
+    - 対象術式：局所麻酔下頸部リンパ節生検（CNB）
+    - 想定分量：簡潔（外来処置向け・要点サマリー構成）
+  </clinical_context>
+  <constraints>
+    - 外来日帰り処置に適した要点集約構成（代替療法は簡潔化）。
+    - 止血確認と帰宅後の血腫発生時の緊急連絡基準を明示。
+  </constraints>
+</prompt_architecture>`
+      }
+    };
+
+    function switchSample(key) {
+      const data = SAMPLE_DATA[key];
+      if (!data) return;
+
+      // タブアクティブ切替
+      document.querySelectorAll('.sample-tab').forEach(btn => {
+        btn.className = 'sample-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+      });
+      document.getElementById('tab-' + key).className = 'sample-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-navy-900 text-white transition';
+
+      // 内容差し替え
+      document.getElementById('sample-title').textContent = data.title;
+      
+      const secContainer = document.getElementById('sample-sections');
+      secContainer.innerHTML = '';
+      data.sections.forEach(sec => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center space-x-1.5';
+        div.innerHTML = `<span class="text-teal-600">■</span><span>\${sec}</span>`;
+        secContainer.appendChild(div);
+      });
+
+      document.getElementById('sample-prompt').textContent = data.promptSnippet;
+    }
+
+    // 初期サンプル読み込み
+    switchSample('ess');
+
+    // PHIフィルター体験シミュレーター
+    function testPhiFilter(input) {
+      const box = document.getElementById('phiResultBox');
+      
+      // 簡易判定ロジック（GASの正規表現と整合）
+      const hasName = /(さん|様|氏|患者|太郎|花子)/.test(input);
+      const hasId = /(カルテ|ID|番号|\d{6,})/.test(input);
+      const hasDate = /(\d{1,2}月\d{1,2}日|\d{4}年|\d{1,2}\/\d{1,2})/.test(input);
+
+      if (hasName || hasId || hasDate) {
+        const errors = [];
+        if (hasName) errors.push("特定の患者氏名・敬称パターン");
+        if (hasId) errors.push("カルテ番号・患者IDパターン");
+        if (hasDate) errors.push("具体的手術日・受診予定日パターン");
+
+        box.className = "p-3 bg-rose-950/80 rounded-lg font-mono text-xs text-rose-200 border border-rose-800 transition";
+        box.innerHTML = `
+          <div>
+            <span class="font-bold text-rose-400">❌ 【自動検知・送信一時保留】個人健康情報（PHI）の疑い</span><br>
+            <span class="text-slate-300">入力内容: 「\${input}」</span><br>
+            <span class="text-rose-300">検知理由: \${errors.join('、')} を検出</span><br>
+            <span class="text-slate-400 mt-1 block">➔ 医療安全規約に基づき、患者固有情報を除外した定型術式名として再入力を促します（クラウド送信は遮断されます）。</span>
+          </div>
+        `;
+      } else {
+        box.className = "p-3 bg-teal-950/80 rounded-lg font-mono text-xs text-teal-200 border border-teal-800 transition";
+        box.innerHTML = `
+          <div>
+            <span class="font-bold text-teal-400">✅ 【検品通過】定型術式・臨床条件として適格</span><br>
+            <span class="text-slate-300">入力内容: 「\${input}」</span><br>
+            <span class="text-teal-300">判定結果: 患者特定情報（PHI）は検出されませんでした。</span><br>
+            <span class="text-slate-400 mt-1 block">➔ ガイドライン準拠のドラフト生成パイプライン（トラックA/B）が正常に起動します。</span>
+          </div>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>

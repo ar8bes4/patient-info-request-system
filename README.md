@@ -38,6 +38,8 @@ flowchart LR
 ```text
 40_Operation/patient-info-request-system/
 ├── README.md                   # 本書（運用マニュアル・導入手順）
+├── docs/                       # 他施設部長向け システム趣旨説明＆利用ガイダンスSPA（GitHub / Cloudflare Pages）
+│   └── index.html              # 単一自己完結HTML（Tailwind CSS / Lucide / 疑似シミュレーター）
 ├── .gitignore                  # Git除外設定（.clasp.json, node_modules等）
 ├── .claspignore                # clasp同期除外設定（src/ 内のgs/html/jsonのみpush）
 ├── .clasp.json.example         # clasp設定テンプレート
@@ -128,6 +130,25 @@ python3 local_agent/process_request.py --compile output/REQ-xxxx_draft.md --requ
 * スプレッドシートを開き、上部メニューの **「📄 説明書システム管理」 > 「1. 保管フォルダからWordファイルを紐付けてGmail下書き作成」** をクリックします。
 * システムが受付IDを自動照合し、Wordファイルを添付した返信メールの**Gmail下書き**を自動作成します。
 * 管理者がGmailの「下書き」トレイで内容を確認し、送信ボタンを押せば完了です。
+
+---
+
+## 🌐 他施設部長向け 案内Webページ（ガイダンスSPA）
+
+他院の耳鼻咽喉科部長や臨床責任者へシステムを展開・ご案内する際、大仰な宣伝を排し、システムの狙い、医療安全設計、具体的な出力サンプル、および利用手順を3分で把握できる**単一自己完結型のガイダンスSPA**（`docs/index.html`）を同梱しています。
+
+* **ソースファイル**: `docs/index.html`
+* **配布用スタンドアロン**: `_deliverables/patient-info-request-system/index.html`
+* **ホスティング方法**:
+  - **GitHub Pages**: リポジトリの `Settings > Pages` にて、Source を `Deploy from a branch`、Branch を `main`、Folder を `/docs` に設定するだけで即時公開されます。
+  - **Cloudflare Pages**: GitHub連携、または `npx wrangler pages deploy docs` にて爆速・無料エッジ配信が可能です。
+* **主な機能・内容**:
+  - 臨床現場の課題と本システムの狙い（標準8項目の網羅・担当医の起草負担軽減）
+  - デュアルトラック（即時プロンプト / 検品済みA4 Word納品）の解説
+  - 術式別インタラクティブプレビュー（好酸球性副鼻腔炎、小児扁桃摘出、CNB）
+  - 医療安全・PHIリアルタイム自動遮断シミュレーター
+  - よくあるご質問（費用、院内システム影響、改変の自由、他科展開）
+  - Googleフォームへの直通リンクおよび追加登録・問い合わせ窓口
 
 ---
 

@@ -3,9 +3,9 @@
  */
 const APP_CONFIG = {
   APP_NAME: '他施設展開 手術説明書リクエスト＆デュアルトラック提供システム',
-  APP_VERSION: 'v1.8.1',
-  UPDATED_AT: '2026-10-25',
-  DEPLOY_VERSION: '@18',
+  APP_VERSION: 'v1.8.2',
+  UPDATED_AT: '2026-10-26',
+  DEPLOY_VERSION: '@19',
   
   // フォーム・シート設定
   FORM_TITLE: '手術・処置・検査説明文書 作成リクエストフォーム（登録医限定）',

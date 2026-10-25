@@ -1222,6 +1222,37 @@ function doGet(e) {
     }
   }
 
+  // フォーム公開URL取得APIエンドポイント
+  if (action === 'get_form_url') {
+    try {
+      const prop = PropertiesService.getScriptProperties();
+      let formId = prop.getProperty('FORM_ID');
+      let form = null;
+      if (formId) {
+        try { form = FormApp.openById(formId); } catch (e) {}
+      }
+      if (!form) {
+        const iter = DriveApp.getFilesByName(APP_CONFIG.FORM_TITLE);
+        while (iter.hasNext()) {
+          const file = iter.next();
+          if (!file.isTrashed()) {
+            form = FormApp.openById(file.getId());
+            break;
+          }
+        }
+      }
+      if (form) {
+        return ContentService.createTextOutput(JSON.stringify({ success: true, url: form.getPublishedUrl() }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      return ContentService.createTextOutput(JSON.stringify({ success: false, message: 'フォームが見つかりません' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    } catch (e) {
+      return ContentService.createTextOutput(JSON.stringify({ success: false, message: e.toString() }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+
   if (!requestId) {
     return HtmlService.createHtmlOutput(buildPromptNotFoundHtml_('受付IDが指定されていません。'))
       .setTitle('エラー - 説明書プロンプト')
