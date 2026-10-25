@@ -867,9 +867,12 @@ function syncDeliverablesFolderUrl_() {
 /**
  * 納品用Gmail返信メール本文を生成
  */
-function buildDeliveryEmailBody_(procedure, docName, facility, reqId, fileName) {
+function buildDeliveryEmailBody_(procedure, docName, facility, reqId, fileName, department) {
+  const deptStr = (department && facility && facility.indexOf(department) === -1) ? ` ${department}` : '';
+  const senderFacility = facility ? `${facility}${deptStr}` : '手術説明書作成支援AIプロジェクト';
+
   return `${docName} 先生
-（${facility}）
+（${facility}${deptStr}）
 
 お疲れ様です。手術説明文書作成システム事務局です。
 
@@ -892,6 +895,7 @@ function buildDeliveryEmailBody_(procedure, docName, facility, reqId, fileName) 
 先生の日常診療の負担軽減に少しでもお役に立てれば幸いです。
 
 --------------------------------------------------
+${senderFacility}
 手術説明文書作成システム 事務局
 --------------------------------------------------`;
 }
@@ -946,6 +950,14 @@ function handleCreateDraftApi(requestId, scope) {
       const facility = data[r][4];
       const email = data[r][5];
       const procedure = data[r][6];
+      const rawJson = data[r][7];
+      let department = '';
+      try {
+        if (rawJson) {
+          const parsed = JSON.parse(rawJson);
+          department = parsed.department || parsed.category || '';
+        }
+      } catch (e) {}
 
       // スコープに応じた判定
       const isTarget = (scope === 'single')
@@ -968,7 +980,7 @@ function handleCreateDraftApi(requestId, scope) {
 
       if (targetFile) {
         const subject = `【完成Word納品】${procedure} 手術説明書ドラフト（受付ID: ${rowReqId}）`;
-        const body = buildDeliveryEmailBody_(procedure, docName, facility, rowReqId, targetFile.getName());
+        const body = buildDeliveryEmailBody_(procedure, docName, facility, rowReqId, targetFile.getName(), department);
 
         GmailApp.createDraft(email, subject, body, {
           attachments: [targetFile.getAs(MimeType.MICROSOFT_WORD)]
@@ -1805,6 +1817,7 @@ ${prettyJsonStr}`;
 function buildPromptViewerHtml_(payload, xmlPrompt) {
   const procedure = payload.procedureName || '手術説明書';
   const facility = payload.facility || '';
+  const department = payload.department || payload.category || '';
   const doctor = payload.doctorName || '';
   const reqId = payload.requestId || '';
 
@@ -1970,7 +1983,7 @@ function buildPromptViewerHtml_(payload, xmlPrompt) {
 <body>
   <div class="container">
     <div class="header-card">
-      <span class="badge">耳鼻咽喉科 患者説明書作成支援</span>
+      <span class="badge">${escapeHtml_(department ? department + ' ' : '')}患者説明書作成支援</span>
       <h1 class="title">${escapeHtml_(procedure)}</h1>
       <p class="meta">${escapeHtml_(facility)} ${escapeHtml_(doctor)} 先生 （受付ID: ${escapeHtml_(reqId)}）</p>
     </div>
@@ -2017,7 +2030,7 @@ function buildPromptViewerHtml_(payload, xmlPrompt) {
     </details>
 
     <div class="footer">
-      磐田市立総合病院 耳鼻咽喉科 手術説明文書作成システム<br>
+      ${escapeHtml_(facility ? facility : '手術説明文書作成支援AIプロジェクト')}<br>
       <span style="opacity:0.75;font-size:10px;">Version ${escapeHtml_(APP_CONFIG.APP_VERSION)} (${escapeHtml_(APP_CONFIG.DEPLOY_VERSION)}) | 最終更新: ${escapeHtml_(APP_CONFIG.UPDATED_AT)}</span><br>
       ※本ツールはAI支援ドラフト作成補助システムです。臨床使用前に必ず担当医ご自身の責任において医学的承認（Human Check）を行ってください（免責・利用規約同意済）。
     </div>

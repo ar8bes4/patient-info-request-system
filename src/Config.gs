@@ -3,12 +3,12 @@
  */
 const APP_CONFIG = {
   APP_NAME: '他施設展開 手術説明書リクエスト＆デュアルトラック提供システム',
-  APP_VERSION: 'v1.7.1',
-  UPDATED_AT: '2026-10-23',
-  DEPLOY_VERSION: '@16',
+  APP_VERSION: 'v1.8.0',
+  UPDATED_AT: '2026-10-25',
+  DEPLOY_VERSION: '@17',
   
   // フォーム・シート設定
-  FORM_TITLE: '【耳鼻咽喉科】手術・処置説明文書 作成リクエストフォーム（登録医限定）',
+  FORM_TITLE: '手術・処置・検査説明文書 作成リクエストフォーム（登録医限定）',
   SPREADSHEET_TITLE: '【管理台帳】手術説明書作成リクエスト＆配信キュー',
   DRIVE_FOLDER_NAME: '【生成Word保管】手術説明書リクエスト',
   DEFAULT_WEBAPP_URL: 'https://script.google.com/macros/s/AKfycby8YVQmqdX1hDo7Uydx6jPu3IPHXJzSIqezQRoDuGgy9BOR4hUXSD6-1ozXlknooObH/exec',

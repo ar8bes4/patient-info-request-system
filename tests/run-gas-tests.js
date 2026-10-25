@@ -134,4 +134,15 @@ assert(compactXml.includes('高齢者・一般向け（視覚配慮）特例優�
 assert(compactXml.includes('複数ページ（2ページ以上）に跨ることを完全に許容'), '枚数超過許容ルールが含まれる');
 console.log('  ✔ XML構造化プロンプト（簡潔モード＆高齢者特例）の動的切り替え検証: PASS');
 
+// テスト3-3: 他科展開（消化器外科・眼科等）の専門医ロール動的切替検証
+const surgeryRequest = Object.assign({}, sampleRequest, {
+  department: '消化器外科',
+  procedureName: '腹腔鏡下胆嚢摘出術'
+});
+const surgeryXml = promptBuilder.buildXmlPrompt_(surgeryRequest);
+assert(surgeryXml.includes('あなたは消化器外科の熟練専門医であり'), '消化器外科専門医ロールへ動的に切り替わる');
+assert(surgeryXml.includes('診療科：消化器外科'), '診療科に消化器外科が反映される');
+assert(surgeryXml.includes('腹腔鏡下胆嚢摘出術'), '対象術式が反映される');
+console.log('  ✔ XML構造化プロンプト（他科展開・専門医動的切替）の検証: PASS');
+
 console.log('\n\x1b[32m=== すべてのGAS純粋ロジック単体テストに合格しました！ ===\x1b[0m');
