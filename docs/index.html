@@ -369,11 +369,11 @@
           <button onclick="testPhiFilter('山田太郎さんの右耳ESS手術')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
             テスト1: 患者氏名（山田太郎さん）
           </button>
-          <button onclick="testPhiFilter('カルテ番号12345678の扁桃摘出')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
-            テスト2: カルテ番号（12345678）
+          <button onclick="testPhiFilter('2026年11月10日実施のCNB')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
+            テスト2: 具体的手術日（2026年11月10日）
           </button>
-          <button onclick="testPhiFilter('2026年11月10日実施予定のCNB')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
-            テスト3: 具体的手術日（11月10日）
+          <button onclick="testPhiFilter('カルテ番号99999の扁桃摘出')" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700 transition">
+            テスト3: カルテ番号（カルテ番号99999）
           </button>
           <button onclick="testPhiFilter('好酸球性副鼻腔炎に対する内視鏡下副鼻腔手術')" class="text-xs bg-teal-900/60 hover:bg-teal-900 text-teal-200 px-3 py-1.5 rounded border border-teal-700 transition">
             正常例: 定型術式名のみ
@@ -383,6 +383,10 @@
         <div id="phiResultBox" class="p-3 bg-slate-950 rounded-lg font-mono text-xs text-slate-400 border border-slate-800 min-h-[50px] flex items-center">
           上のテストボタンを押すと、システムの自動検知判定ログが表示されます。
         </div>
+
+        <p class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+          ※カルテ番号等の数値情報は「Kコード」等の通常の医学コードとの誤検知（過剰ブロック）を防ぐため、「カルテ」「ID」等の文脈キーワードを検知します。文脈のない数列や個人名は、フォーム設問7の利用規約（PHI除外の明示的同意）との二重防護で確実に排除されます。
+        </p>
       </div>
     </section>
 
@@ -649,27 +653,32 @@
     // 初期サンプル読み込み
     switchSample('ess');
 
-    // PHIフィルター体験シミュレーター
+    // PHIフィルター体験シミュレーター（GASバックエンドの正規表現と完全同期）
     function testPhiFilter(input) {
       const box = document.getElementById('phiResultBox');
       
-      // 簡易判定ロジック（GASの正規表現と整合）
-      const hasName = /(さん|様|氏|患者|太郎|花子)/.test(input);
-      const hasId = /(カルテ|ID|番号|\d{6,})/.test(input);
-      const hasDate = /(\d{1,2}月\d{1,2}日|\d{4}年|\d{1,2}\/\d{1,2})/.test(input);
+      const dateMatch = input.match(/(?:(?:20\d{2}|令和\s*\d{1,2}|R\d{1,2})年\s*\d{1,2}月\s*\d{1,2}日|\b20\d{2}[-/]\d{1,2}[-/]\d{1,2}\b|\d{1,2}月\d{1,2}日)/);
+      const nameMatch = input.match(/([一-龯ぁ-んァ-ヶ]{2,5})\s*(?:様|さん|殿|患者)/);
+      const idMatch = input.match(/(?:カルテ|ID|患者番号|Pt)[番号No]*\s*[:：#№]?\s*\d{4,10}/i);
 
-      if (hasName || hasId || hasDate) {
-        const errors = [];
-        if (hasName) errors.push("特定の患者氏名・敬称パターン");
-        if (hasId) errors.push("カルテ番号・患者IDパターン");
-        if (hasDate) errors.push("具体的手術日・受診予定日パターン");
+      const errors = [];
+      if (nameMatch) {
+        errors.push("患者氏名・敬称「" + nameMatch[0] + "」");
+      }
+      if (dateMatch) {
+        errors.push("具体的手術日・予定日「" + dateMatch[0] + "」");
+      }
+      if (idMatch) {
+        errors.push("カルテ番号・患者ID「" + idMatch[0] + "」");
+      }
 
+      if (errors.length > 0) {
         box.className = "p-3 bg-rose-950/80 rounded-lg font-mono text-xs text-rose-200 border border-rose-800 transition";
         box.innerHTML = 
           '<div>' +
             '<span class="font-bold text-rose-400">❌ 【自動検知・送信一時保留】個人健康情報（PHI）の疑い</span><br>' +
             '<span class="text-slate-300">入力内容: 「' + escapeHtml(input) + '」</span><br>' +
-            '<span class="text-rose-300">検知理由: ' + escapeHtml(errors.join('、')) + ' を検出</span><br>' +
+            '<span class="text-rose-300 font-bold">検知理由: ' + escapeHtml(errors.join('、')) + ' を検出</span><br>' +
             '<span class="text-slate-400 mt-1 block">➔ 医療安全規約に基づき、患者固有情報を除外した定型術式名として再入力を促します（クラウド送信は遮断されます）。</span>' +
           '</div>';
       } else {
@@ -678,7 +687,7 @@
           '<div>' +
             '<span class="font-bold text-teal-400">✅ 【検品通過】定型術式・臨床条件として適格</span><br>' +
             '<span class="text-slate-300">入力内容: 「' + escapeHtml(input) + '」</span><br>' +
-            '<span class="text-teal-300">判定結果: 患者特定情報（PHI）は検出されませんでした。</span><br>' +
+            '<span class="text-teal-300 font-bold">判定結果: 患者特定情報（PHI）は検出されませんでした。</span><br>' +
             '<span class="text-slate-400 mt-1 block">➔ ガイドライン準拠のドラフト生成パイプライン（トラックA/B）が正常に起動します。</span>' +
           '</div>';
       }
