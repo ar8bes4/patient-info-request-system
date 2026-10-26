@@ -611,6 +611,16 @@
       }
     };
 
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function switchSample(key) {
       const data = SAMPLE_DATA[key];
       if (!data) return;
@@ -628,8 +638,8 @@
       secContainer.innerHTML = '';
       data.sections.forEach(sec => {
         const div = document.createElement('div');
-        div.className = 'flex items-center space-x-1.5';
-        div.innerHTML = `<span class="text-teal-600">■</span><span>\${sec}</span>`;
+        div.className = 'flex items-start space-x-1.5 py-0.5';
+        div.innerHTML = '<span class="text-teal-600 font-bold shrink-0">■</span><span class="text-slate-800">' + escapeHtml(sec) + '</span>';
         secContainer.appendChild(div);
       });
 
@@ -655,24 +665,22 @@
         if (hasDate) errors.push("具体的手術日・受診予定日パターン");
 
         box.className = "p-3 bg-rose-950/80 rounded-lg font-mono text-xs text-rose-200 border border-rose-800 transition";
-        box.innerHTML = `
-          <div>
-            <span class="font-bold text-rose-400">❌ 【自動検知・送信一時保留】個人健康情報（PHI）の疑い</span><br>
-            <span class="text-slate-300">入力内容: 「\${input}」</span><br>
-            <span class="text-rose-300">検知理由: \${errors.join('、')} を検出</span><br>
-            <span class="text-slate-400 mt-1 block">➔ 医療安全規約に基づき、患者固有情報を除外した定型術式名として再入力を促します（クラウド送信は遮断されます）。</span>
-          </div>
-        `;
+        box.innerHTML = 
+          '<div>' +
+            '<span class="font-bold text-rose-400">❌ 【自動検知・送信一時保留】個人健康情報（PHI）の疑い</span><br>' +
+            '<span class="text-slate-300">入力内容: 「' + escapeHtml(input) + '」</span><br>' +
+            '<span class="text-rose-300">検知理由: ' + escapeHtml(errors.join('、')) + ' を検出</span><br>' +
+            '<span class="text-slate-400 mt-1 block">➔ 医療安全規約に基づき、患者固有情報を除外した定型術式名として再入力を促します（クラウド送信は遮断されます）。</span>' +
+          '</div>';
       } else {
         box.className = "p-3 bg-teal-950/80 rounded-lg font-mono text-xs text-teal-200 border border-teal-800 transition";
-        box.innerHTML = `
-          <div>
-            <span class="font-bold text-teal-400">✅ 【検品通過】定型術式・臨床条件として適格</span><br>
-            <span class="text-slate-300">入力内容: 「\${input}」</span><br>
-            <span class="text-teal-300">判定結果: 患者特定情報（PHI）は検出されませんでした。</span><br>
-            <span class="text-slate-400 mt-1 block">➔ ガイドライン準拠のドラフト生成パイプライン（トラックA/B）が正常に起動します。</span>
-          </div>
-        `;
+        box.innerHTML = 
+          '<div>' +
+            '<span class="font-bold text-teal-400">✅ 【検品通過】定型術式・臨床条件として適格</span><br>' +
+            '<span class="text-slate-300">入力内容: 「' + escapeHtml(input) + '」</span><br>' +
+            '<span class="text-teal-300">判定結果: 患者特定情報（PHI）は検出されませんでした。</span><br>' +
+            '<span class="text-slate-400 mt-1 block">➔ ガイドライン準拠のドラフト生成パイプライン（トラックA/B）が正常に起動します。</span>' +
+          '</div>';
       }
     }
   </script>
