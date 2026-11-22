@@ -667,12 +667,17 @@ ${phiErrors.map(e => '・' + e).join('\n')}
     }
 
     // 3. リクエストデータの構築
+    const resolvedFacility = authUser.facility || facility;
+    const cleanFac = (resolvedFacility || '医療機関').replace(/[\/\\:*?"<>|]/g, '_').replace(/\s+/g, '_').trim();
+    const cleanProc = (procedureName || '手術説明書').replace(/[\/\\:*?"<>|]/g, '_').replace(/\s+/g, '_').trim();
+    const targetDocxName = `${requestId}_${cleanFac}_${cleanProc}.docx`;
+
     const requestPayload = {
       requestId: requestId,
       requestedAt: nowIso,
       doctorEmail: respondentEmail,
       doctorName: authUser.doctorName || doctorName,
-      facility: authUser.facility || facility,
+      facility: resolvedFacility,
       department: department,
       category: department,
       procedureName: procedureName,
@@ -680,7 +685,8 @@ ${phiErrors.map(e => '・' + e).join('\n')}
       volumeLabel: volume,
       treatmentProtocol: treatmentProtocol,
       complications: complications,
-      phiConsent: true
+      phiConsent: true,
+      deliverablePath: `_deliverables/patient-info-request-system/${targetDocxName}`
     };
 
     // 4. トラックA: XMLプロンプト生成
@@ -1332,16 +1338,17 @@ function buildJsonViewerHtml_(payload) {
   const jsonStr = JSON.stringify(payload);
   const prettyJsonStr = JSON.stringify(payload, null, 2);
 
-  const cleanProc = procedure.replace(/[\/\\:*?"<>|]/g, '_').trim();
-  const cleanFac = (facility || '医療機関').replace(/[\/\\:*?"<>|]/g, '_').trim();
+  const cleanProc = procedure.replace(/[\/\\:*?"<>|]/g, '_').replace(/\s+/g, '_').trim();
+  const cleanFac = (facility || '医療機関').replace(/[\/\\:*?"<>|]/g, '_').replace(/\s+/g, '_').trim();
   const targetDocxName = `${reqId}_${cleanFac}_${cleanProc}.docx`;
+  const deliverablePath = payload.deliverablePath || `_deliverables/patient-info-request-system/${targetDocxName}`;
 
   const aiPromptText = 
 `以下の手術説明書作成リクエストJSONに基づき、患者説明文書（Markdown正本およびA4組版Wordファイル）を作成してください。
 
 【重要：成果物Wordファイルの保存先】
 Google Drive自動同期およびGmail納品下書き連携のため、生成されたWordファイル（.docx）は必ず以下のパスに配置してください：
-_deliverables/patient-info-request-system/${targetDocxName}
+${deliverablePath}
 
 （あわせて 40_Operation/patient-info-request-system/output/${targetDocxName} にも配置してください）
 
