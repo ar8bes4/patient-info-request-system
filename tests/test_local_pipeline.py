@@ -215,6 +215,58 @@ def test_pipeline():
         assert any("タイムアウト" in w for w in res["warnings"]), "タイムアウト警告が返されていません"
     print("  ✔ generate_qa_previews 隔離実行＆タイムアウト防御: PASS")
 
+    print("\n\033[36m=== 5. 確認後・印刷用クリーンPDF（ドラフト枠除去・日本語埋め込み）テスト ===\033[0m")
+    # 5-1: build_clean_pdf_filename の正規化確認
+    expected_pdf_name = "REQ-20261221-TEST_磐田市立総合病院_全身麻酔で耳介血腫除去術_入院期間2泊3日_確認後印刷用.pdf"
+    assert process_request.build_clean_pdf_filename(fullwidth_req) == expected_pdf_name
+    print("  ✔ 印刷用クリーンPDFファイル名生成: PASS")
+
+    # 5-2: render_print_html のドラフト枠限定除去・臨床コールアウト保持・14pt高齢者対応
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        md_for_pdf = tmp_path / "draft_case.md"
+        process_request.generate_draft_markdown(req, md_for_pdf)
+        md_text = md_for_pdf.read_text(encoding="utf-8")
+        # 臨床上重要な IMPORTANT ブロックを1つ追加し、誤って消えないことも検証
+        md_text += "\n> [!IMPORTANT]\n> 術後の固定は自己判断で外さないでください。\n"
+        md_for_pdf.write_text(md_text, encoding="utf-8")
+
+        clean_html = process_request.render_print_html(md_for_pdf, strip_draft_banner=True)
+        assert "要医師確認ドラフト" not in clean_html, "ドラフト枠が除去されていません"
+        assert "AI支援により起草された試作版" not in clean_html, "ドラフト枠本文が除去されていません"
+        assert "術後の固定は自己判断で外さないでください" in clean_html, "臨床IMPORTANT枠まで誤除去されています"
+        assert "すぐに病院へ連絡すべき症状" in clean_html, "WARNINGコールアウトが消えています"
+        assert "font-size: 10.5pt;" in clean_html
+
+        elderly_req = dict(req)
+        elderly_req["targetAudienceLabel"] = "高齢者（大きな文字・14pt）"
+        elderly_md = tmp_path / "elderly_case.md"
+        process_request.generate_draft_markdown(elderly_req, elderly_md)
+        elderly_html = process_request.render_print_html(elderly_md, strip_draft_banner=True)
+        assert "font-size: 14.0pt;" in elderly_html, "高齢者向け14pt指定がPDF HTMLに反映されていません"
+        print("  ✔ ドラフト枠限定除去・臨床重要枠保持・高齢者14pt CSS: PASS")
+
+        # 5-3: 実ブラウザでのPDF生成＆検証（未導入環境ではモック検証）
+        if process_request._find_headless_browser():
+            clean_pdf_out = process_request.compile_clean_print_pdf(md_for_pdf, fullwidth_req, tmp_path / "out")
+            assert clean_pdf_out.parent.name == "print_pdf", "print_pdf/ 配下に出力されていません"
+            pdf_errs = process_request.validate_pdf_post_compile(clean_pdf_out, md_for_pdf, expect_no_draft_banner=True)
+            assert len(pdf_errs) == 0, f"クリーンPDF組版後検査エラー: {pdf_errs}"
+            print(f"  ✔ Chrome Headless 日本語クリーンPDF生成＆検査: PASS ({clean_pdf_out.name})")
+        else:
+            with mock.patch.object(process_request, "_find_headless_browser", return_value="/usr/bin/chrome"):
+                with mock.patch.object(
+                    process_request.subprocess,
+                    "run",
+                    side_effect=subprocess.TimeoutExpired(cmd=["chrome"], timeout=5),
+                ):
+                    try:
+                        process_request.compile_clean_print_pdf(md_for_pdf, fullwidth_req, tmp_path / "out", timeout_seconds=5)
+                        assert False, "タイムアウト時はRuntimeErrorを送出すべきです"
+                    except RuntimeError as ex:
+                        assert "タイムアウト" in str(ex)
+            print("  ✔ Chrome未導入環境モック・タイムアウト防御: PASS")
+
     print("\n\033[32m=== すべてのローカルパイプラインテストに合格しました！ ===\033[0m")
 
 

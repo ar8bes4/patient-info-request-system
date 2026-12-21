@@ -113,23 +113,29 @@ npx clasp open
 * 送信完了と同時に、GASが認証・PHIチェックを行い、**「XML構造化プロンプト」を医師へ即時自動返信**します。
 * 同時にスプレッドシートの **「依頼管理キュー」** に新規リクエストが行追加され、管理者にメール通知が届きます。
 
-### 3. ローカルPCでのWord生成（トラックB）
+### 3. ローカルPCでのWord・印刷用PDF生成（トラックB）
 * 管理者（Mac mini環境）にて、キューシートの「ローカル実行用JSON」列の内容を取得（または `config/sample_request.json` のように保存）します。
-* 以下のコマンドを実行して、検品済みのWord（`.docx`）をビルドします。
+* 以下のコマンドを実行すると、検品済みの **編集用Word（`.docx`）** と **確認後・印刷用クリーンPDF（`output/print_pdf/*_確認後印刷用.pdf`、要医師確認ドラフト枠を自動除去・日本語フォント埋め込み済み）** を同時ビルドします。
 
 ```bash
 # ドラフトMarkdownの準備
 python3 local_agent/process_request.py --prepare config/sample_request.json
 
-# 検品とWord自動組版
+# 検品・Word自動組版＋確認後・印刷用クリーンPDFの同時生成
 python3 local_agent/process_request.py --compile output/REQ-xxxx_draft.md --request config/sample_request.json
+
+# 既存Markdownから印刷用クリーンPDFのみ単独生成したい場合
+python3 local_agent/process_request.py --build-clean-pdf output/REQ-xxxx_draft.md --request config/sample_request.json
 ```
 
+* ※クリーンPDFの自動生成を省略してWordのみ出力したい場合は `--no-clean-pdf` を付与します。
+
 ### 4. Drive保管とワンクリックGmail下書き作成
-* 生成された `.docx` ファイルを、Google Driveの **「【生成Word保管】手術説明書リクエスト」** フォルダにアップロードします。
+* 生成された `.docx` ファイルを、Google Driveの同期フォルダ（`_deliverables/patient-info-request-system/` 直下）へ配置します。
+* **重要**: GAS の `fileMap`（`REQ-` 正規表現照合）と `MimeType.MICROSOFT_WORD` 添付が衝突しないよう、**印刷用クリーンPDFは直下に置かず、必ずサブフォルダ `print_pdf/`（`_deliverables/patient-info-request-system/print_pdf/`）へ配置**してください。
 * スプレッドシートを開き、上部メニューの **「📄 説明書システム管理」 > 「1. 保管フォルダからWordファイルを紐付けてGmail下書き作成」** をクリックします。
 * システムが受付IDを自動照合し、Wordファイルを添付した返信メールの**Gmail下書き**を自動作成します。
-* 管理者がGmailの「下書き」トレイで内容を確認し、送信ボタンを押せば完了です。
+* 管理者がGmailの「下書き」トレイで内容を確認し、送信ボタンを押せば完了です。また、院内・手元ですぐ印刷したい場合は内容確認後に `print_pdf/` 内のクリーンPDFをそのままUSB等へコピーして印刷できます。
 
 ---
 
