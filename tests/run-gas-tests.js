@@ -145,4 +145,90 @@ assert(surgeryXml.includes('診療科：消化器外科'), '診療科に消化�
 assert(surgeryXml.includes('腹腔鏡下胆嚢摘出術'), '対象術式が反映される');
 console.log('  ✔ XML構造化プロンプト（他科展開・専門医動的切替）の検証: PASS');
 
+console.log('\n\x1b[36m=== 4. 純粋ロジック・HTMLビューアー回帰テスト (SetupAndHandler.gs + ViewerHtml.gs) ===\x1b[0m');
+const vm = require('vm');
+const gasCtx = vm.createContext({
+  console,
+  Utilities: global.Utilities
+});
+for (const rel of ['../src/Config.gs', '../src/PromptBuilder.gs', '../src/SetupAndHandler.gs', '../src/ViewerHtml.gs']) {
+  const fullPath = path.resolve(__dirname, rel);
+  vm.runInContext(fs.readFileSync(fullPath, 'utf8'), gasCtx, { filename: rel });
+}
+
+// 4-1: escapeHtml_
+assert.strictEqual(gasCtx.escapeHtml_(''), '');
+assert.strictEqual(gasCtx.escapeHtml_(null), '');
+assert.strictEqual(
+  gasCtx.escapeHtml_(`<script>"&'</script>`),
+  '&lt;script&gt;&quot;&amp;&#039;&lt;/script&gt;',
+  'escapeHtml_ はHTML特殊文字をすべてエスケープする'
+);
+console.log('  ✔ escapeHtml_ 特殊文字エスケープ検証: PASS');
+
+// 4-2: sanitizeSheetCell_
+assert.strictEqual(gasCtx.sanitizeSheetCell_(null), '');
+assert.strictEqual(gasCtx.sanitizeSheetCell_('=CMD()'), "'=CMD()");
+assert.strictEqual(gasCtx.sanitizeSheetCell_('+123'), "'+123");
+assert.strictEqual(gasCtx.sanitizeSheetCell_('-123'), "'-123");
+assert.strictEqual(gasCtx.sanitizeSheetCell_('@SUM(A1)'), "'@SUM(A1)");
+assert.strictEqual(gasCtx.sanitizeSheetCell_('\tTAB'), "'\tTAB");
+assert.strictEqual(gasCtx.sanitizeSheetCell_('通常の日本語テキスト'), '通常の日本語テキスト');
+console.log('  ✔ sanitizeSheetCell_ 数式インジェクション防止検証: PASS');
+
+// 4-3: buildDeliveryEmailBody_
+const bodyDedup = gasCtx.buildDeliveryEmailBody_(
+  '鼓室形成術',
+  '山田 太郎',
+  '県立総合病院 耳鼻咽喉科',
+  'REQ-20261221-TEST',
+  'REQ-20261221-TEST_doc.docx',
+  '耳鼻咽喉科'
+);
+assert(bodyDedup.includes('（県立総合病院 耳鼻咽喉科）'), '施設名に診療科が含まれる場合は重複付与しない');
+assert(bodyDedup.includes('受付ID: REQ-20261221-TEST'), '受付IDが含まれる');
+assert(bodyDedup.includes('Human Check'), 'Human Check免責文言が含まれる');
+const bodyWithDept = gasCtx.buildDeliveryEmailBody_(
+  '鼓室形成術',
+  '山田 太郎',
+  '県立総合病院',
+  'REQ-20261221-TEST',
+  'REQ-20261221-TEST_doc.docx',
+  '耳鼻咽喉科'
+);
+assert(bodyWithDept.includes('（県立総合病院 耳鼻咽喉科）'), '施設名に診療科が含まれない場合は診療科を補完する');
+console.log('  ✔ buildDeliveryEmailBody_ 本文・診療科重複抑止・免責検証: PASS');
+
+// 4-4: buildPromptNotFoundHtml_
+const notFoundHtml = gasCtx.buildPromptNotFoundHtml_('未検出<script>alert(1)</script>');
+assert(notFoundHtml.includes('<!DOCTYPE html>'), 'エラーHTMLが出力される');
+assert(notFoundHtml.includes('未検出&lt;script&gt;alert(1)&lt;/script&gt;'), 'エラーメッセージがエスケープされる');
+assert(!notFoundHtml.includes('<script>alert(1)</script>'), '生のscriptタグが埋め込まれない');
+console.log('  ✔ buildPromptNotFoundHtml_ XSS防御・HTML検証: PASS');
+
+// 4-5: buildJsonViewerHtml_ & buildPromptViewerHtml_
+const jsonViewerHtml = gasCtx.buildJsonViewerHtml_(sampleRequest);
+assert(jsonViewerHtml.includes('<!DOCTYPE html>'));
+assert(jsonViewerHtml.includes(sampleRequest.requestId), 'JSONビューアーにrequestIdが含まれる');
+assert(jsonViewerHtml.includes(sampleRequest.procedureName), 'JSONビューアーに術式名が含まれる');
+assert(jsonViewerHtml.includes('_deliverables/patient-info-request-system/'), 'deliverablePath案内が含まれる');
+assert(jsonViewerHtml.includes('google.script.run'), 'GAS下書き作成呼び出し配線が含まれる');
+
+const promptViewerHtml = gasCtx.buildPromptViewerHtml_(sampleRequest, xmlPrompt);
+assert(promptViewerHtml.includes('<!DOCTYPE html>'));
+assert(promptViewerHtml.includes(sampleRequest.requestId), 'プロンプトビューアーにrequestIdが含まれる');
+assert(promptViewerHtml.includes('copyPrompt'), 'コピー機能が含まれる');
+assert(promptViewerHtml.includes('PROMPT_TEXT'), 'PROMPT_TEXT埋め込みが含まれる');
+assert(promptViewerHtml.includes(vm.runInContext('APP_CONFIG.APP_VERSION', gasCtx)), 'アプリバージョンが含まれる');
+
+const xssRequest = Object.assign({}, sampleRequest, {
+  requestId: 'REQ-XSS-TEST',
+  procedureName: '<img src=x onerror=alert(1)>'
+});
+const xssJsonHtml = gasCtx.buildJsonViewerHtml_(xssRequest);
+const xssBodyOnly = xssJsonHtml.replace(/<script>[\s\S]*?<\/script>/g, '');
+assert(!xssBodyOnly.includes('<img src=x onerror=alert(1)>'), '術式名XSSがHTML本文に生出力されない');
+assert(xssBodyOnly.includes('&lt;img src=x onerror=alert(1)&gt;'), '術式名XSSがHTML本文でエスケープされる');
+console.log('  ✔ buildJsonViewerHtml_ / buildPromptViewerHtml_ 出力・XSS検証: PASS');
+
 console.log('\n\x1b[32m=== すべてのGAS純粋ロジック単体テストに合格しました！ ===\x1b[0m');
