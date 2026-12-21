@@ -165,6 +165,56 @@ def test_pipeline():
                 assert "python-docx" in str(ex)
                 print(f"  ✔ python-docx未導入環境での親切なエラーハンドリング: PASS\n    ({str(ex).strip()})")
 
+    print("\n\033[36m=== 4. ファイル名正規化・隔離環境・QAプレビュー回帰テスト ===\033[0m")
+    # 4-1: 全角スペース正規化と deliverablePath 優先採用
+    fullwidth_req = {
+        "requestId": "REQ-20261221-TEST",
+        "facility": "磐田市立総合病院",
+        "procedureName": "全身麻酔で耳介血腫除去術\u3000入院期間2泊3日",
+    }
+    expected_name = "REQ-20261221-TEST_磐田市立総合病院_全身麻酔で耳介血腫除去術_入院期間2泊3日.docx"
+    assert process_request.build_output_filename(fullwidth_req) == expected_name, (
+        f"全角スペースが正規化されていません: {process_request.build_output_filename(fullwidth_req)}"
+    )
+    explicit_req = dict(fullwidth_req)
+    explicit_req["deliverablePath"] = "_deliverables/patient-info-request-system/CUSTOM_FILE_NAME.docx"
+    assert process_request.build_output_filename(explicit_req) == "CUSTOM_FILE_NAME.docx"
+    print("  ✔ 出力ファイル名（全角スペース正規化 / deliverablePath優先）: PASS")
+
+    # 4-2: LibreOffice隔離環境の構築確認
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        iso_env = process_request._isolated_office_env(tmp_path)
+        assert Path(iso_env["HOME"]) == tmp_path / "lo_home"
+        assert Path(iso_env["XDG_CACHE_HOME"]) == tmp_path / "lo_home"
+        assert (tmp_path / "lo_home").is_dir()
+    print("  ✔ LibreOffice環境変数隔離 (_isolated_office_env): PASS")
+
+    # 4-3: generate_qa_previews の隔離オプション・タイムアウト防御テスト
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        dummy_docx = tmp_path / "sample.docx"
+        dummy_docx.write_bytes(b"dummy")
+        qa_dir = tmp_path / "qa"
+
+        recorded_calls = []
+
+        def fake_run_timeout(cmd, **kwargs):
+            recorded_calls.append((cmd, kwargs))
+            raise subprocess.TimeoutExpired(cmd=cmd, timeout=kwargs.get("timeout", 1))
+
+        with mock.patch.object(process_request.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}" if name == "soffice" else None):
+            with mock.patch.object(process_request.subprocess, "run", side_effect=fake_run_timeout):
+                res = process_request.generate_qa_previews(dummy_docx, qa_dir, timeout_seconds=7)
+
+        assert len(recorded_calls) == 1, f"soffice呼び出し回数が想定外です: {len(recorded_calls)}"
+        called_cmd, called_kwargs = recorded_calls[0]
+        assert any(arg.startswith("-env:UserInstallation=file://") for arg in called_cmd), "UserInstallation隔離が未指定"
+        assert called_kwargs.get("timeout") == 7, "timeout引数が伝播していません"
+        assert "lo_home" in called_kwargs.get("env", {}).get("HOME", ""), "HOME隔離が未設定"
+        assert any("タイムアウト" in w for w in res["warnings"]), "タイムアウト警告が返されていません"
+    print("  ✔ generate_qa_previews 隔離実行＆タイムアウト防御: PASS")
+
     print("\n\033[32m=== すべてのローカルパイプラインテストに合格しました！ ===\033[0m")
 
 

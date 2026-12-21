@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,6 +21,10 @@ WORKSPACE_ROOT = BASE_DIR.parents[1]
 PATIENT_INFO_DIR = WORKSPACE_ROOT / "10_Medical" / "Patient-information"
 PATIENT_INFO_SRC = PATIENT_INFO_DIR / "src"
 CONVERT_SCRIPT = PATIENT_INFO_DIR / "convert_to_office.py"
+
+COMPILE_TIMEOUT_SECONDS = 60
+SOFFICE_TIMEOUT_SECONDS = 30
+QLMANAGE_TIMEOUT_SECONDS = 20
 
 
 def ensure_workspace_site_packages() -> None:
@@ -395,16 +400,175 @@ def validate_docx_post_compile(docx_path: Path, source_md_path: Path = None) -> 
     return errors
 
 
+def _sanitize_filename_segment(value: str, fallback: str) -> str:
+    """ファイル名に使えない区切り文字および半角・全角スペースをアンダースコアへ正規化する。"""
+    normalized = re.sub(r"[\s/\\]+", "_", value.strip()).strip("_")
+    return normalized or fallback
+
+
+def build_output_filename(request_data: dict) -> str:
+    """リクエストJSONから成果物Wordファイル名を決定する（deliverablePath優先・全角スペース正規化）。"""
+    deliverable_path = str(request_data.get("deliverablePath", "")).strip()
+    if deliverable_path.lower().endswith(".docx"):
+        name = Path(deliverable_path).name
+        if name:
+            return name
+
+    req_id = _sanitize_filename_segment(str(request_data.get("requestId", "REQ-UNKNOWN")), "REQ-UNKNOWN")
+    facility = _sanitize_filename_segment(str(request_data.get("facility", "病院")), "病院")
+    procedure = _sanitize_filename_segment(str(request_data.get("procedureName", "手術説明書")), "手術説明書")
+    return f"{req_id}_{facility}_{procedure}.docx"
+
+
+def _isolated_office_env(base_dir: Path) -> dict[str, str]:
+    """サンドボックス内でのLibreOfficeハングを防ぐためHOME/XDG_CACHE_HOMEを一時ディレクトリへ隔離する。"""
+    lo_home = base_dir / "lo_home"
+    lo_home.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["HOME"] = str(lo_home)
+    env["XDG_CACHE_HOME"] = str(lo_home)
+    return env
+
+
+def generate_qa_previews(
+    docx_path: Path,
+    qa_dir: Path,
+    timeout_seconds: int = SOFFICE_TIMEOUT_SECONDS,
+) -> dict:
+    """Visual QA用のPDF/PNGおよびQuickLookプレビューをタイムアウト付きで安全に生成する。"""
+    qa_dir.mkdir(parents=True, exist_ok=True)
+    result: dict[str, object] = {
+        "docx": str(docx_path),
+        "pdf": None,
+        "page_count": None,
+        "extracted_text_chars": None,
+        "png_pages": [],
+        "quicklook_png": None,
+        "warnings": [],
+    }
+    warnings: list[str] = []
+
+    soffice_cmd = shutil.which("soffice")
+    if not soffice_cmd and sys.platform == "darwin":
+        mac_lo = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
+        if mac_lo.is_file():
+            soffice_cmd = str(mac_lo)
+
+    with tempfile.TemporaryDirectory(prefix="lo_qa_") as lo_tmp:
+        tmp_path = Path(lo_tmp)
+        lo_profile = tmp_path / "lo_profile"
+        lo_profile.mkdir(parents=True, exist_ok=True)
+        isolated_env = _isolated_office_env(tmp_path)
+
+        if soffice_cmd:
+            cmd = [
+                soffice_cmd,
+                f"-env:UserInstallation=file://{lo_profile}",
+                "--headless",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                str(qa_dir),
+                str(docx_path),
+            ]
+            try:
+                res = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=isolated_env,
+                    timeout=timeout_seconds,
+                )
+                if res.returncode != 0:
+                    detail = (res.stderr or res.stdout or "").strip()
+                    warnings.append(f"soffice PDF変換が非0終了しました (code={res.returncode}): {detail}")
+            except subprocess.TimeoutExpired:
+                warnings.append(f"soffice PDF変換がタイムアウトしました ({timeout_seconds}s)。")
+        else:
+            warnings.append("soffice が見つからないため PDF 変換をスキップしました。")
+
+        pdf_path = qa_dir / f"{docx_path.stem}.pdf"
+        if pdf_path.is_file():
+            result["pdf"] = str(pdf_path)
+            pdftotext_cmd = shutil.which("pdftotext")
+            if pdftotext_cmd:
+                try:
+                    txt_res = subprocess.run(
+                        [pdftotext_cmd, str(pdf_path), "-"],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=15,
+                    )
+                    if txt_res.returncode == 0:
+                        extracted = txt_res.stdout
+                        result["extracted_text_chars"] = len(extracted.strip())
+                        ff_count = extracted.count("\x0c")
+                        result["page_count"] = ff_count if ff_count > 0 else (1 if extracted.strip() else 0)
+                    else:
+                        warnings.append(f"pdftotext 実行に失敗しました: {txt_res.stderr.strip()}")
+                except subprocess.TimeoutExpired:
+                    warnings.append("pdftotext がタイムアウトしました (15s)。")
+
+            pdftoppm_cmd = shutil.which("pdftoppm")
+            if pdftoppm_cmd:
+                try:
+                    ppm_res = subprocess.run(
+                        [pdftoppm_cmd, "-png", "-r", "150", str(pdf_path), str(qa_dir / "page")],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=20,
+                    )
+                    if ppm_res.returncode == 0:
+                        result["png_pages"] = [str(p) for p in sorted(qa_dir.glob("page-*.png"))]
+                    else:
+                        warnings.append(f"pdftoppm 実行に失敗しました: {ppm_res.stderr.strip()}")
+                except subprocess.TimeoutExpired:
+                    warnings.append("pdftoppm がタイムアウトしました (20s)。")
+
+    if sys.platform == "darwin":
+        ql_cmd = shutil.which("qlmanage")
+        if ql_cmd:
+            try:
+                ql_res = subprocess.run(
+                    [ql_cmd, "-t", "-s", "1200", "-o", str(qa_dir), str(docx_path)],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=QLMANAGE_TIMEOUT_SECONDS,
+                )
+                if ql_res.returncode == 0:
+                    ql_pngs = sorted(
+                        p for p in qa_dir.glob("*.png") if not p.name.startswith("page-")
+                    )
+                    if ql_pngs:
+                        result["quicklook_png"] = str(ql_pngs[0])
+                else:
+                    warnings.append(f"qlmanage 実行に失敗しました: {(ql_res.stderr or ql_res.stdout).strip()}")
+            except subprocess.TimeoutExpired:
+                warnings.append(f"qlmanage がタイムアウトしました ({QLMANAGE_TIMEOUT_SECONDS}s)。")
+        warnings.append(
+            "macOS の LibreOffice PDF は『游ゴシック』非対応のため日本語が白抜けする場合があります。"
+            "1ページ目視覚確認は QuickLook PNG、ページ数・全テキスト検証は pdftotext を優先してください。"
+        )
+
+    result["warnings"] = warnings
+    return result
+
+
 def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path:
     """Patient-information の convert_to_office.py を利用して Word(.docx) を生成"""
     if not CONVERT_SCRIPT.is_file():
         raise FileNotFoundError(f"convert_to_office.py が見つかりません: {CONVERT_SCRIPT}")
 
-    req_id = request_data.get("requestId", "REQ-UNKNOWN")
-    facility = request_data.get("facility", "病院").replace(" ", "_")
-    procedure = request_data.get("procedureName", "手術説明書").replace(" ", "_").replace("/", "_")
-    output_filename = f"{req_id}_{facility}_{procedure}.docx"
-    
+    output_filename = build_output_filename(request_data)
+
     # 作業用一時ディレクトリ
     temp_dir = output_dir / "temp"
     temp_dir.mkdir(parents=True, exist_ok=True)
@@ -425,15 +589,30 @@ def compile_to_docx(md_path: Path, request_data: dict, output_dir: Path) -> Path
             except OSError:
                 pass
         if python_bin == sys.executable:
+            shutil.rmtree(temp_dir, ignore_errors=True)
             raise RuntimeError(
                 "現在のPython環境に 'python-docx' がインストールされていません。\n"
                 "Word(.docx)の生成には 'pip install python-docx' が必要です。"
             )
 
     cmd = [python_bin, str(CONVERT_SCRIPT), str(temp_md)]
-    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-    
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=_isolated_office_env(temp_dir),
+            timeout=COMPILE_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise RuntimeError(
+            f"convert_to_office.py がタイムアウトしました ({COMPILE_TIMEOUT_SECONDS}秒)。"
+        ) from exc
+
     if result.returncode != 0:
+        shutil.rmtree(temp_dir, ignore_errors=True)
         raise RuntimeError(f"convert_to_office.py の実行に失敗しました:\n{result.stderr}\n{result.stdout}")
 
     # 生成された docx を探す (Patient-information/docx/ 配下に出力される)
@@ -464,6 +643,8 @@ def main():
     parser.add_argument("--compile", type=Path, help="MarkdownからWord(.docx)を生成")
     parser.add_argument("--request", type=Path, help="リクエストJSONファイルパス（--compile時に併用）")
     parser.add_argument("--output-dir", type=Path, default=BASE_DIR / "output", help="出力ディレクトリ")
+    parser.add_argument("--qa-preview", action="store_true", help="組版後にVisual QA用のPDF/PNG/QuickLookプレビューを生成")
+    parser.add_argument("--qa-dir", type=Path, default=None, help="Visual QAプレビューの出力先ディレクトリ")
     parser.add_argument("--self-test", action="store_true", help="パイプラインの自己診断テストを実行")
 
     args = parser.parse_args()
@@ -520,6 +701,12 @@ def main():
                 print(f"  - {pe}")
             sys.exit(1)
         print("✔ 4. 組版後Word機械的チェック（見出し整合性・欠落・文字化け検査）: 全項目完全合格！")
+        if args.qa_preview:
+            qa_out = args.qa_dir or (args.output_dir / f"{req_id}_qa")
+            qa_res = generate_qa_previews(docx_path, qa_out)
+            print(f"✔ 5. Visual QAプレビュー出力: {qa_out} (pages={qa_res['page_count']}, text_chars={qa_res['extracted_text_chars']}, quicklook={qa_res['quicklook_png']})")
+            for w in qa_res["warnings"]:
+                print(f"  NOTE: {w}")
         return
 
     if args.prepare:
@@ -551,6 +738,12 @@ def main():
                 print(f"  - {pe}")
             sys.exit(1)
         print("✔ 組版後Word機械的チェック（見出し整合性・欠落・文字化け検査）: 全項目完全合格！")
+        if args.qa_preview:
+            qa_out = args.qa_dir or (args.output_dir / f"{req.get('requestId', 'REQ')}_qa")
+            qa_res = generate_qa_previews(docx_path, qa_out)
+            print(f"✔ Visual QAプレビュー出力: {qa_out} (pages={qa_res['page_count']}, text_chars={qa_res['extracted_text_chars']}, quicklook={qa_res['quicklook_png']})")
+            for w in qa_res["warnings"]:
+                print(f"  NOTE: {w}")
         return
 
     parser.print_help()
